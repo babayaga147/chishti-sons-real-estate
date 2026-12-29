@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import ClientsPage from "./Clients.jsx";
+import DealsPage from "./Deals.jsx";
 import {
   LayoutDashboard, Building2, Users, Handshake, Wallet,
   CalendarDays, Images, RefreshCw, Settings, Search,
@@ -95,6 +96,7 @@ export default function App() {
   const [status, setStatus] = useState({ database: "checking", dataMode: "local" });
   const [properties, setProperties] = useState([]);
   const [clients, setClients] = useState([]);
+  const [deals, setDeals] = useState([]);
   const [clientQuery, setClientQuery] = useState("");
   const [clientFilter, setClientFilter] = useState("All");
   const [showClientForm, setShowClientForm] = useState(false);
@@ -114,7 +116,7 @@ export default function App() {
       setStatus({ database: "preview", dataMode: "preview" });
       return;
     }
-    const [nextStatus, nextSummary, nextProperties, nextClients] = await Promise.all([
+    const [nextStatus, nextSummary, nextProperties, nextClients, nextDeals] = await Promise.all([
       window.chishti.getStatus(),
       window.chishti.getDashboardSummary(),
       window.chishti.listProperties(),
@@ -123,7 +125,7 @@ export default function App() {
     setStatus(nextStatus);
     setSummary(nextSummary);
     setProperties(nextProperties);
-    setClients(nextClients);
+    setClients(nextClients);\n    setDeals(nextDeals);
   };
 
   useEffect(() => {
@@ -201,6 +203,17 @@ export default function App() {
     catch (error) { setPageError(error.message || "The client could not be archived."); }
   };
 
+  const saveDeal = async form => {
+    if (!window.chishti) throw new Error("Deal saving is available in the Windows desktop app.");
+    await window.chishti.saveDeal(form);
+    await refresh();
+  };
+  const archiveDeal = async deal => {
+    if (!window.chishti || !window.confirm(`Archive "${deal.title}"? It will be hidden from the active deal list.`)) return;
+    try { await window.chishti.archiveDeal(deal.id); await refresh(); }
+    catch (error) { setPageError(error.message || "The deal could not be archived."); }
+  };
+
   const stats = [
     { label: "Total Properties", value: summary.properties, icon: Building2, note: "Property portfolio" },
     { label: "Active Clients", value: summary.contacts, icon: Users, note: "Client directory" },
@@ -268,7 +281,7 @@ export default function App() {
             </article>)}
           </section> : <section className="properties-empty"><div className="empty-illustration"><Building2 size={27}/></div><h2>{properties.length ? "No matching properties" : "Your property portfolio starts here"}</h2><p>{properties.length ? "Try another search term or filter." : "Add your first property to start building your portfolio."}</p>{!properties.length && <button className="outline-button" onClick={openNewProperty}><Plus size={16}/> Add first property</button>}</section>}
           <div className="module-footnote"><ShieldCheck size={15}/> Property records are saved locally on this Windows device.</div>
-        </> : active === "Overview" ? <>
+        </> : active === "Deals" ? <DealsPage deals={deals} properties={properties} clients={clients} onSave={saveDeal} onArchive={archiveDeal}/> : active === "Overview" ? <>
           <section className="welcome-row">
             <div><div className="eyebrow">YOUR BUSINESS, IN ONE PLACE</div><h1>Good to see you.</h1><p>Manage your properties, clients and business with clarity.</p></div>
             <button className="primary-button" onClick={() => setActive("Properties")}><Plus size={17}/> Add a property</button>
