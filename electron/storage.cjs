@@ -161,7 +161,7 @@ function openDatabase(filePath) {
         expectedDate: String(input.expectedDate || ""),
         notes: String(input.notes || "").trim()
       };
-      const validAmount = value => /^\\d+(?:\\.\\d{1,2})?$/.test(value) && Number.isFinite(Number(value));
+      const validAmount = value => /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isFinite(Number(value));
       if (!deal.title || !deal.propertyId || !deal.clientId || !deal.agreedPrice) throw new Error("Complete the title, property, client and agreed amount fields.");
       if (!validAmount(deal.agreedPrice) || !validAmount(deal.advance)) throw new Error("Enter valid non-negative amounts, using digits and an optional decimal point.");
       if (Number(deal.advance) > Number(deal.agreedPrice)) throw new Error("Advance cannot be greater than the agreed amount.");
