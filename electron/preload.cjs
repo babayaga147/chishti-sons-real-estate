@@ -5,5 +5,8 @@ contextBridge.exposeInMainWorld("chishti", {
   getDashboardSummary: () => ipcRenderer.invoke("dashboard:summary"),
   listProperties: () => ipcRenderer.invoke("properties:list"),
   saveProperty: (property) => ipcRenderer.invoke("properties:save", property),
-  archiveProperty: (id) => ipcRenderer.invoke("properties:archive", id)
+  archiveProperty: (id) => ipcRenderer.invoke("properties:archive", id),
+  listClients: () => ipcRenderer.invoke("clients:list"),
+  saveClient: (client) => ipcRenderer.invoke("clients:save", client),
+  archiveClient: (id) => ipcRenderer.invoke("clients:archive", id)
 });
