@@ -126,7 +126,8 @@ export default function App() {
     setStatus(nextStatus);
     setSummary(nextSummary);
     setProperties(nextProperties);
-    setClients(nextClients);\n    setDeals(nextDeals);
+    setClients(nextClients);
+    setDeals(nextDeals);
   };
 
   useEffect(() => {
