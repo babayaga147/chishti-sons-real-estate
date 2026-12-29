@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import ClientsPage from "./Clients.jsx";
 import {
   LayoutDashboard, Building2, Users, Handshake, Wallet,
   CalendarDays, Images, RefreshCw, Settings, Search,
