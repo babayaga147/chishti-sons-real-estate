@@ -36,6 +36,9 @@ app.whenReady().then(() => {
     dataMode: "local"
   }));
   ipcMain.handle("dashboard:summary", () => database.summary());
+  ipcMain.handle("properties:list", () => database.listProperties());
+  ipcMain.handle("properties:save", (_event, input) => database.saveProperty(input));
+  ipcMain.handle("properties:archive", (_event, id) => database.archiveProperty(id));
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
