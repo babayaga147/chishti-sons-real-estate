@@ -114,7 +114,7 @@ export default function App() {
       setStatus({ database: "preview", dataMode: "preview" });
       return;
     }
-    const [nextStatus, nextSummary, nextProperties] = await Promise.all([
+    const [nextStatus, nextSummary, nextProperties, nextClients] = await Promise.all([
       window.chishti.getStatus(),
       window.chishti.getDashboardSummary(),
       window.chishti.listProperties(),
