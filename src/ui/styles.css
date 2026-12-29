@@ -65,3 +65,10 @@
 .coming-soon p{font-size:11px;color:#929eaa;max-width:390px;line-height:1.6;margin:9px 0 16px}
 @media(max-width:1250px){.property-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:850px){.property-toolbar{flex-wrap:wrap}.property-search{flex-basis:100%}.property-grid{grid-template-columns:1fr}.field-row{grid-template-columns:1fr 1fr}}
+
+/* Clients module */
+.client-contact{display:flex;align-items:center;gap:8px;color:#788797;font-size:11px;margin:8px 0;overflow-wrap:anywhere}
+.client-contact svg{color:#b08b5b;flex-shrink:0}
+.client-meta{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:10px;color:#7f8c99}
+.client-meta b{font-size:9px;color:#a18a6b;text-transform:uppercase;letter-spacing:.4px}
+.client-meta span{overflow-wrap:anywhere}
