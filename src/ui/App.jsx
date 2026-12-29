@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Building2, Users, Handshake, Wallet,
   CalendarDays, Images, RefreshCw, Settings, Search,
   Bell, Plus, ArrowUpRight, MapPin, Clock3, ShieldCheck,
-  X, Pencil, Archive, Home, SlidersHorizontal
+  X, Pencil, Archive, Home, SlidersHorizontal, Phone, Mail, UserRound
 } from "lucide-react";
 
 const navigation = [
@@ -17,6 +17,7 @@ const navigation = [
 ];
 
 const emptySummary = { contacts: 0, properties: 0, deals: 0, meetings: 0, ledgerEntries: 0 };
+const blankClient = { fullName: "", phone: "", email: "", clientType: "Buyer", interestedIn: "", location: "", notes: "" };
 const blankProperty = {
   title: "", category: "House", listingType: "For Sale", location: "",
   area: "", areaUnit: "Marla", price: "", status: "Available", description: ""
@@ -67,11 +68,38 @@ function PropertyForm({ initial, onClose, onSave, saving, error }) {
   </div>;
 }
 
+
+function ClientForm({ initial, onClose, onSave, saving, error }) {
+  const [form, setForm] = useState(initial || blankClient);
+  const change = key => event => setForm(current => ({ ...current, [key]: event.target.value }));
+  return <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="property-modal" role="dialog" aria-modal="true" aria-labelledby="client-form-title">
+      <div className="modal-heading"><div><span className="eyebrow">CLIENT RECORD</span><h2 id="client-form-title">{initial?.id ? "Edit client" : "Add a client"}</h2><p>Save contact details and property requirements.</p></div><button className="icon-button" type="button" onClick={onClose} aria-label="Close"><X size={18}/></button></div>
+      <form onSubmit={event => { event.preventDefault(); onSave(form); }} className="property-form">
+        <label className="field full"><span>Full name *</span><input autoFocus value={form.fullName} onChange={change("fullName")} required maxLength={120} placeholder="Client's full name"/></label>
+        <div className="field-row"><label className="field"><span>Phone number</span><input value={form.phone} onChange={change("phone")} maxLength={40} placeholder="03xx xxxxxxx"/></label><label className="field"><span>Email address</span><input type="email" value={form.email} onChange={change("email")} maxLength={160} placeholder="name@example.com"/></label></div>
+        <div className="field-row"><label className="field"><span>Client type *</span><select value={form.clientType} onChange={change("clientType")}><option>Buyer</option><option>Seller</option><option>Tenant</option><option>Landlord</option><option>Other</option></select></label><label className="field"><span>Interested property</span><input value={form.interestedIn} onChange={change("interestedIn")} maxLength={120} placeholder="e.g. 5 Marla house"/></label></div>
+        <label className="field full"><span>Preferred location</span><input value={form.location} onChange={change("location")} maxLength={180} placeholder="Area, society or city"/></label>
+        <label className="field full"><span>Notes</span><textarea value={form.notes} onChange={change("notes")} rows={3} maxLength={2000} placeholder="Requirements or follow-up notes..."/></label>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <div className="modal-actions"><button className="cancel-button" type="button" onClick={onClose}>Cancel</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Saving..." : "Save client"}</button></div>
+      </form>
+    </section>
+  </div>;
+}
+
 export default function App() {
   const [active, setActive] = useState("Overview");
   const [summary, setSummary] = useState(emptySummary);
   const [status, setStatus] = useState({ database: "checking", dataMode: "local" });
   const [properties, setProperties] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [clientQuery, setClientQuery] = useState("");
+  const [clientFilter, setClientFilter] = useState("All");
+  const [showClientForm, setShowClientForm] = useState(false);
+  const [editingClient, setEditingClient] = useState(null);
+  const [clientSaving, setClientSaving] = useState(false);
+  const [clientError, setClientError] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("All");
   const [showForm, setShowForm] = useState(false);
@@ -88,11 +116,13 @@ export default function App() {
     const [nextStatus, nextSummary, nextProperties] = await Promise.all([
       window.chishti.getStatus(),
       window.chishti.getDashboardSummary(),
-      window.chishti.listProperties()
+      window.chishti.listProperties(),
+      window.chishti.listClients()
     ]);
     setStatus(nextStatus);
     setSummary(nextSummary);
     setProperties(nextProperties);
+    setClients(nextClients);
   };
 
   useEffect(() => {
@@ -151,6 +181,25 @@ export default function App() {
     }
   };
 
+
+  const visibleClients = useMemo(() => clients.filter(client => {
+    const text = [client.fullName, client.phone, client.email, client.clientType, client.interestedIn, client.location].join(" ").toLowerCase();
+    return text.includes(clientQuery.toLowerCase()) && (clientFilter === "All" || client.clientType === clientFilter);
+  }), [clients, clientQuery, clientFilter]);
+  const openNewClient = () => { setEditingClient(null); setClientError(""); setShowClientForm(true); };
+  const saveClient = async form => {
+    if (!window.chishti) { setClientError("Client saving is available in the Windows desktop app."); return; }
+    setClientSaving(true); setClientError("");
+    try { await window.chishti.saveClient({ ...form, ...(editingClient?.id ? { id: editingClient.id } : {}) }); setShowClientForm(false); setEditingClient(null); await refresh(); }
+    catch (error) { setClientError(error.message || "The client could not be saved."); }
+    finally { setClientSaving(false); }
+  };
+  const archiveClient = async client => {
+    if (!window.chishti || !window.confirm(`Archive "${client.fullName}"? It will be hidden from the active directory.`)) return;
+    try { await window.chishti.archiveClient(client.id); await refresh(); }
+    catch (error) { setPageError(error.message || "The client could not be archived."); }
+  };
+
   const stats = [
     { label: "Total Properties", value: summary.properties, icon: Building2, note: "Property portfolio" },
     { label: "Active Clients", value: summary.contacts, icon: Users, note: "Client directory" },
@@ -184,7 +233,18 @@ export default function App() {
       </header>
 
       <div className="content">
-        {active === "Properties" ? <>
+        {active === "Clients" ? <>
+          <section className="welcome-row properties-welcome"><div><div className="eyebrow">CLIENT MANAGEMENT</div><h1>Your clients</h1><p>Keep buyer, seller, tenant and landlord contacts organised.</p></div><button className="primary-button" onClick={openNewClient}><Plus size={17}/> Add a client</button></section>
+          <section className="property-toolbar"><div className="property-search"><Search size={17}/><input value={clientQuery} onChange={event => setClientQuery(event.target.value)} placeholder="Search name, phone, email or requirement..."/></div><div className="filter-control"><SlidersHorizontal size={16}/><select value={clientFilter} onChange={event => setClientFilter(event.target.value)} aria-label="Filter clients"><option>All</option><option>Buyer</option><option>Seller</option><option>Tenant</option><option>Landlord</option><option>Other</option></select></div><span className="result-count">{visibleClients.length} {visibleClients.length === 1 ? "client" : "clients"}</span></section>
+          {pageError && <div className="page-error">{pageError}<button onClick={() => setPageError("")} aria-label="Dismiss"><X size={14}/></button></div>}
+          {visibleClients.length ? <section className="property-grid">{visibleClients.map(client => <article className="property-card" key={client.id}>
+            <div className="property-card-top"><div className="property-type-icon"><UserRound size={20}/></div><span className="status-pill">{client.clientType}</span></div><h2>{client.fullName}</h2>
+            {client.phone && <div className="client-contact"><Phone size={14}/><span>{client.phone}</span></div>}{client.email && <div className="client-contact"><Mail size={14}/><span>{client.email}</span></div>}
+            {client.interestedIn && <div className="client-meta"><b>Interested in</b><span>{client.interestedIn}</span></div>}{client.location && <div className="client-meta"><b>Preferred location</b><span>{client.location}</span></div>}
+            {client.notes && <p className="property-description">{client.notes}</p>}<div className="property-card-actions"><button onClick={() => { setEditingClient(client); setClientError(""); setShowClientForm(true); }}><Pencil size={14}/> Edit</button><button onClick={() => archiveClient(client)}><Archive size={14}/> Archive</button></div>
+          </article>)}</section> : <section className="properties-empty"><div className="empty-illustration"><Users size={27}/></div><h2>{clients.length ? "No matching clients" : "Your client directory starts here"}</h2><p>{clients.length ? "Try another search term or client type." : "Add a client to begin building your contact directory."}</p>{!clients.length && <button className="outline-button" onClick={openNewClient}><Plus size={16}/> Add first client</button>}</section>}
+          <div className="module-footnote"><ShieldCheck size={15}/> Client records are saved locally on this Windows device.</div>
+        </> : active === "Properties" ? <>
           <section className="welcome-row properties-welcome">
             <div><div className="eyebrow">PROPERTY MANAGEMENT</div><h1>Your properties</h1><p>Keep your sale and rental listings organised in one place.</p></div>
             <button className="primary-button" onClick={openNewProperty}><Plus size={17}/> Add a property</button>
@@ -231,5 +291,6 @@ export default function App() {
       </div>
     </main>
     {showForm && <PropertyForm initial={editing} onClose={() => { setShowForm(false); setEditing(null); }} onSave={saveProperty} saving={saving} error={formError}/>}
+    {showClientForm && <ClientForm initial={editingClient} onClose={() => { setShowClientForm(false); setEditingClient(null); }} onSave={saveClient} saving={clientSaving} error={clientError}/>} 
   </div>;
 }
