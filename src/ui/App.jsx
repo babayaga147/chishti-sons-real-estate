@@ -120,7 +120,8 @@ export default function App() {
       window.chishti.getStatus(),
       window.chishti.getDashboardSummary(),
       window.chishti.listProperties(),
-      window.chishti.listClients()
+      window.chishti.listClients(),
+      window.chishti.listDeals()
     ]);
     setStatus(nextStatus);
     setSummary(nextSummary);
