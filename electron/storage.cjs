@@ -80,6 +80,60 @@ function openDatabase(filePath) {
         ledgerEntries: totals.ledger_entry || 0
       };
     },
+    listContacts() {
+      return db.prepare(`
+        SELECT id, data_json, created_at, updated_at, revision
+        FROM records
+        WHERE record_type = 'contact' AND deleted_at IS NULL
+        ORDER BY updated_at DESC
+      `).all().map(row => ({
+        id: row.id,
+        ...JSON.parse(row.data_json),
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        revision: row.revision
+      }));
+    },
+    saveContact(input) {
+      const now = new Date().toISOString();
+      const contact = {
+        fullName: String(input.fullName || "").trim(),
+        phone: String(input.phone || "").trim(),
+        email: String(input.email || "").trim(),
+        clientType: String(input.clientType || "Buyer"),
+        interestedIn: String(input.interestedIn || "").trim(),
+        location: String(input.location || "").trim(),
+        notes: String(input.notes || "").trim()
+      };
+      if (!contact.fullName) throw new Error("Please enter the client's name.");
+      if (!contact.phone && !contact.email) throw new Error("Enter at least a phone number or email address.");
+      if (!["Buyer", "Seller", "Tenant", "Landlord", "Other"].includes(contact.clientType)) {
+        throw new Error("Choose a valid client type.");
+      }
+      if (input.id) {
+        const result = db.prepare(`
+          UPDATE records SET data_json = ?, revision = revision + 1, updated_at = ?
+          WHERE id = ? AND record_type = 'contact' AND deleted_at IS NULL
+        `).run(JSON.stringify(contact), now, input.id);
+        if (!result.changes) throw new Error("This client could not be found. Refresh the list and try again.");
+        return { id: input.id, ...contact, updatedAt: now };
+      }
+      const id = randomUUID();
+      db.prepare(`
+        INSERT INTO records (id, record_type, data_json, revision, created_at, updated_at)
+        VALUES (?, 'contact', ?, 1, ?, ?)
+      `).run(id, JSON.stringify(contact), now, now);
+      return { id, ...contact, createdAt: now, updatedAt: now, revision: 1 };
+    },
+    archiveContact(id) {
+      const now = new Date().toISOString();
+      const result = db.prepare(`
+        UPDATE records SET deleted_at = ?, updated_at = ?, revision = revision + 1
+        WHERE id = ? AND record_type = 'contact' AND deleted_at IS NULL
+      `).run(now, now, id);
+      if (!result.changes) throw new Error("This client could not be found or is already archived.");
+      return { success: true };
+    },
     listProperties() {
       return listPropertiesQuery.all().map(row => ({
         id: row.id,
