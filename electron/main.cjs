@@ -1,0 +1,48 @@
+const { app, BrowserWindow, ipcMain } = require("electron");
+const path = require("node:path");
+const { openDatabase } = require("./storage.cjs");
+
+let mainWindow;
+let database;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 1100,
+    minHeight: 720,
+    backgroundColor: "#f4f6f8",
+    title: "Chishti & Sons — Real Estate Manager",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+
+  if (app.isPackaged) {
+    mainWindow.loadFile(path.join(__dirname, "../dist/index.html"));
+  } else {
+    mainWindow.loadURL("http://127.0.0.1:5173");
+  }
+}
+
+app.whenReady().then(() => {
+  database = openDatabase(path.join(app.getPath("userData"), "chishti-v3.sqlite"));
+  ipcMain.handle("app:status", () => ({
+    appVersion: app.getVersion(),
+    database: "connected",
+    dataMode: "local"
+  }));
+  ipcMain.handle("dashboard:summary", () => database.summary());
+  createWindow();
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on("before-quit", () => database?.close());
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});
