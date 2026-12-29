@@ -8,5 +8,8 @@ contextBridge.exposeInMainWorld("chishti", {
   archiveProperty: (id) => ipcRenderer.invoke("properties:archive", id),
   listClients: () => ipcRenderer.invoke("clients:list"),
   saveClient: (client) => ipcRenderer.invoke("clients:save", client),
-  archiveClient: (id) => ipcRenderer.invoke("clients:archive", id)
+  archiveClient: (id) => ipcRenderer.invoke("clients:archive", id),
+  listDeals: () => ipcRenderer.invoke("deals:list"),
+  saveDeal: (deal) => ipcRenderer.invoke("deals:save", deal),
+  archiveDeal: (id) => ipcRenderer.invoke("deals:archive", id)
 });
