@@ -72,3 +72,15 @@
 .client-meta{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:10px;color:#7f8c99}
 .client-meta b{font-size:9px;color:#a18a6b;text-transform:uppercase;letter-spacing:.4px}
 .client-meta span{overflow-wrap:anywhere}
+
+/* Deals module */
+.deal-related{display:grid;grid-template-columns:1fr;gap:3px;margin-top:13px;font-size:10px;color:#748292}
+.deal-related b{font-size:8px;letter-spacing:.8px;text-transform:uppercase;color:#a18a6b;margin-top:7px}
+.deal-advance{font-size:9px;color:#84909d;margin-top:8px}
+.deal-balance-preview{display:flex;align-items:center;justify-content:space-between;padding:12px 13px;background:#f7f5f0;border:1px solid #eee7dc;border-radius:7px;color:#7e8a96;font-size:10px}
+.deal-balance-preview strong{font-size:14px;color:#6f5738}
+.deal-status-negotiation{background:#f2effa;color:#7661a0}
+.deal-status-reserved{background:#fbf4e8;color:#a47c3e}
+.deal-status-completed{background:#edf5ef;color:#578467}
+.deal-status-cancelled{background:#f8eeee;color:#a45f5f}
+.deal-status-draft{background:#f0f1f3;color:#6f7a86}
