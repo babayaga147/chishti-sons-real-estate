@@ -40,6 +40,9 @@ app.whenReady().then(() => {
   ipcMain.handle("clients:list", () => database.listContacts());
   ipcMain.handle("clients:save", (_event, input) => database.saveContact(input));
   ipcMain.handle("clients:archive", (_event, id) => database.archiveContact(id));
+  ipcMain.handle("deals:list", () => database.listDeals());
+  ipcMain.handle("deals:save", (_event, input) => database.saveDeal(input));
+  ipcMain.handle("deals:archive", (_event, id) => database.archiveDeal(id));
   ipcMain.handle("properties:save", (_event, input) => database.saveProperty(input));
   ipcMain.handle("properties:archive", (_event, id) => database.archiveProperty(id));
   createWindow();
