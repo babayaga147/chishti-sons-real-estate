@@ -308,6 +308,8 @@ function openDatabase(filePath) {
         .run("business_profile", JSON.stringify(profile));
       return profile;
     },
+    checkpoint() { return db.pragma("wal_checkpoint(FULL)"); },
+    backup(filePath) { return db.backup(filePath); },
     close() { db.close(); }
   };
 }
