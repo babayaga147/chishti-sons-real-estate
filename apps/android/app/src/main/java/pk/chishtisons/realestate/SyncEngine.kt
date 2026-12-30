@@ -26,6 +26,9 @@ object SyncEngine {
             "The paired Windows device identity is invalid."
         }
 
+        var applied = 0
+        var conflicts = 0
+        var duplicates = 0
         val outgoing = database.exportPendingSyncChangesForPeer(peerId, PAGE_SIZE)
         val sentIds = (0 until outgoing.length()).map { outgoing.getJSONObject(it).getString("changeId") }
         var sent = 0
@@ -43,6 +46,14 @@ object SyncEngine {
             val accepted = result.optJSONArray("acceptedChangeIds")
                 ?: throw IllegalStateException("Windows sync service returned no push acknowledgements.")
             val acceptedIds = (0 until accepted.length()).map { accepted.getString(it) }.distinct()
+            val outcomes = result.optJSONArray("outcomes") ?: JSONArray()
+            for (index in 0 until outcomes.length()) {
+                when (outcomes.getJSONObject(index).optString("result")) {
+                    "applied" -> applied++
+                    "conflict" -> conflicts++
+                    "duplicate" -> duplicates++
+                }
+            }
             require(acceptedIds.all { it in sentIds }) { "Windows acknowledged a change that this phone did not send." }
             if (acceptedIds.isNotEmpty()) database.acknowledgeSyncChangesForPeer(peerId, acceptedIds)
             sent = acceptedIds.size
@@ -61,9 +72,6 @@ object SyncEngine {
 
         require(pulled.length() <= PAGE_SIZE) { "Windows returned an oversized sync page." }
         val receivedIds = mutableListOf<String>()
-        var applied = 0
-        var conflicts = 0
-        var duplicates = 0
         for (index in 0 until pulled.length()) {
             val change = pulled.getJSONObject(index)
             val changeId = change.getString("changeId")
