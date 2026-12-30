@@ -292,8 +292,8 @@ function openDatabase(filePath) {
         notes: String(input.notes || "").trim()
       };
       if (!meeting.title) throw new Error("Enter a meeting or follow-up title.");
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(meeting.meetingDate) || Number.isNaN(Date.parse(meeting.meetingDate))) throw new Error("Choose a valid date.");
-      if (meeting.meetingTime && !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(meeting.meetingTime)) throw new Error("Choose a valid time.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(meeting.meetingDate) || Number.isNaN(Date.parse(meeting.meetingDate))) throw new Error("Choose a valid date.");
+      if (meeting.meetingTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(meeting.meetingTime)) throw new Error("Choose a valid time.");
       if (!["Client meeting","Property visit","Call","Follow-up","Document signing","Other"].includes(meeting.meetingType)) throw new Error("Choose a valid meeting type.");
       if (!["Scheduled","Completed","Cancelled","Rescheduled"].includes(meeting.status)) throw new Error("Choose a valid status.");
       if (meeting.clientId && !db.prepare("SELECT id FROM records WHERE id=? AND record_type='contact' AND deleted_at IS NULL").get(meeting.clientId)) throw new Error("Select an active client.");
