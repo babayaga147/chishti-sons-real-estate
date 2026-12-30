@@ -148,3 +148,9 @@
 .finance-entry-actions button{width:29px;height:29px;border:0;border-radius:6px;background:#f7f8f9;color:#84909d;display:grid;place-items:center;cursor:pointer}
 .finance-entry-actions button:hover{background:#f3f0e9;color:#8b6d43}
 @media(max-width:850px){.finance-summary{grid-template-columns:1fr}.finance-entry{align-items:flex-start;flex-wrap:wrap}.finance-entry-main{min-width:calc(100% - 52px)}.finance-amount{margin-left:49px}.finance-entry-actions{margin-left:auto}}
+
+/* Finance due-date tracker */
+.finance-reminder{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 17px;margin:0 0 16px;background:#f8f6f1;border:1px solid #e9dfcf;border-radius:9px;color:#8b6d43}
+.finance-reminder>div{display:flex;align-items:center;gap:11px}.finance-reminder span{display:grid;gap:4px}.finance-reminder b{font-size:12px}.finance-reminder small{font-size:10px;color:#8f887d}.finance-reminder>strong{font-size:11px}
+.finance-due-panel{min-height:0;margin:0 0 17px;padding:17px}.finance-due-panel .panel-heading{margin-bottom:9px}.finance-due-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #eef1f3}.finance-due-row b{font-size:11px;flex:1;color:#34465a}.finance-due-row strong{font-size:11px;color:#34465a}.finance-due-row .outline-button{height:29px}.due-overdue,.due-upcoming,.payment-unpaid,.payment-paid{font-size:9px;padding:5px 7px;border-radius:5px;white-space:nowrap}.due-overdue,.payment-unpaid{background:#f8eeee;color:#a45f5f}.due-upcoming{background:#fbf4e8;color:#a47c3e}.payment-paid{background:#edf5ef;color:#578467}
+@media(max-width:850px){.finance-reminder{align-items:flex-start;flex-direction:column}.finance-due-row{flex-wrap:wrap}.finance-due-row b{min-width:45%}}
