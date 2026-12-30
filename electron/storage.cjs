@@ -273,6 +273,47 @@ function openDatabase(filePath) {
       if (!result.changes) throw new Error("This deal could not be found or is already archived.");
       return { success: true };
     },
+    listMeetings() {
+      return db.prepare("SELECT id, data_json, created_at, updated_at, revision FROM records WHERE record_type = 'meeting' AND deleted_at IS NULL ORDER BY json_extract(data_json, '$.meetingDate') ASC, json_extract(data_json, '$.meetingTime') ASC")
+        .all().map(row => ({ id: row.id, ...JSON.parse(row.data_json), createdAt: row.created_at, updatedAt: row.updated_at, revision: row.revision }));
+    },
+    saveMeeting(input) {
+      const now = new Date().toISOString();
+      const meeting = {
+        title: String(input.title || "").trim(),
+        meetingType: String(input.meetingType || "Client meeting"),
+        meetingDate: String(input.meetingDate || "").trim(),
+        meetingTime: String(input.meetingTime || "").trim(),
+        status: String(input.status || "Scheduled"),
+        clientId: String(input.clientId || ""),
+        propertyId: String(input.propertyId || ""),
+        dealId: String(input.dealId || ""),
+        location: String(input.location || "").trim(),
+        notes: String(input.notes || "").trim()
+      };
+      if (!meeting.title) throw new Error("Enter a meeting or follow-up title.");
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(meeting.meetingDate) || Number.isNaN(Date.parse(meeting.meetingDate))) throw new Error("Choose a valid date.");
+      if (meeting.meetingTime && !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(meeting.meetingTime)) throw new Error("Choose a valid time.");
+      if (!["Client meeting","Property visit","Call","Follow-up","Document signing","Other"].includes(meeting.meetingType)) throw new Error("Choose a valid meeting type.");
+      if (!["Scheduled","Completed","Cancelled","Rescheduled"].includes(meeting.status)) throw new Error("Choose a valid status.");
+      if (meeting.clientId && !db.prepare("SELECT id FROM records WHERE id=? AND record_type='contact' AND deleted_at IS NULL").get(meeting.clientId)) throw new Error("Select an active client.");
+      if (meeting.propertyId && !db.prepare("SELECT id FROM records WHERE id=? AND record_type='property' AND deleted_at IS NULL").get(meeting.propertyId)) throw new Error("Select an active property.");
+      if (meeting.dealId && !db.prepare("SELECT id FROM records WHERE id=? AND record_type='deal' AND deleted_at IS NULL").get(meeting.dealId)) throw new Error("Select an active deal.");
+      if (input.id) {
+        const result=db.prepare("UPDATE records SET data_json=?, revision=revision+1, updated_at=? WHERE id=? AND record_type='meeting' AND deleted_at IS NULL").run(JSON.stringify(meeting),now,input.id);
+        if (!result.changes) throw new Error("This meeting could not be found. Refresh and try again.");
+        return {id:input.id,...meeting,updatedAt:now};
+      }
+      const id=randomUUID();
+      db.prepare("INSERT INTO records (id,record_type,data_json,revision,created_at,updated_at) VALUES (?,'meeting',?,1,?,?)").run(id,JSON.stringify(meeting),now,now);
+      return {id,...meeting,createdAt:now,updatedAt:now,revision:1};
+    },
+    archiveMeeting(id) {
+      const now=new Date().toISOString();
+      const result=db.prepare("UPDATE records SET deleted_at=?, updated_at=?, revision=revision+1 WHERE id=? AND record_type='meeting' AND deleted_at IS NULL").run(now,now,String(id));
+      if (!result.changes) throw new Error("This meeting could not be found or is already archived.");
+      return {success:true};
+    },
     listDealCommissions() {
       return db.prepare("SELECT id, deal_id AS dealId, data_json, created_at AS createdAt, updated_at AS updatedAt FROM deal_commissions ORDER BY updated_at DESC")
         .all().map(row => ({ id: row.id, ...JSON.parse(row.data_json), dealId: row.dealId, createdAt: row.createdAt, updatedAt: row.updatedAt }));
