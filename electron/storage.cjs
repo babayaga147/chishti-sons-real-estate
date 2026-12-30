@@ -182,8 +182,8 @@ function openDatabase(filePath) {
 
   return {
     getSyncDeviceInfo() {
-      const row = db.prepare("SELECT device_id AS deviceId FROM sync_devices WHERE trusted=1 ORDER BY first_seen_at LIMIT 1").get();
-      return { deviceId: row?.deviceId || "", deviceName: require("node:os").hostname(), platform: process.platform };
+      const row = db.prepare("SELECT value FROM app_metadata WHERE key='sync_device_id'").get();
+      return { deviceId: row?.value || "", deviceName: require("node:os").hostname(), platform: process.platform };
     },
     getSyncStatus() {
       const pending = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL").get().total;
