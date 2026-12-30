@@ -158,7 +158,7 @@ function openDatabase(filePath) {
         status: String(input.status || "Draft"),
         notes: String(input.notes || "").trim()
       };
-      const validAmount = value => /^\\d+(?:\\.\\d{1,2})?$/.test(value) && Number.isFinite(Number(value));
+      const validAmount = value => /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isFinite(Number(value));
       if (!common.title || !common.propertyId || !common.clientId) throw new Error("Complete the title, property and client fields.");
       if (!["Sale", "Rental"].includes(dealType)) throw new Error("Choose Sale or Rental.");
       if (!["Draft", "Negotiation", "Reserved", "Completed", "Cancelled"].includes(common.status)) throw new Error("Choose a valid deal status.");
@@ -176,7 +176,7 @@ function openDatabase(filePath) {
         if (!validAmount(monthlyRent) || !validAmount(securityDeposit)) {
           throw new Error("Enter monthly rent and security deposit as non-negative numbers, without commas or currency symbols.");
         }
-        if (!/^\\d+$/.test(rentDurationMonths) || Number(rentDurationMonths) < 1 || Number(rentDurationMonths) > 120) {
+        if (!/^\d+$/.test(rentDurationMonths) || Number(rentDurationMonths) < 1 || Number(rentDurationMonths) > 120) {
           throw new Error("Enter a rental duration between 1 and 120 whole months.");
         }
         if (!["1", "2", "3", "Custom"].includes(depositMultiplier)) throw new Error("Choose 1×, 2×, 3× or a custom security deposit.");
