@@ -137,6 +137,227 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         } finally { db.endTransaction() }
     }
 
+
+    // Sidecar entities use the same entity names and payload keys as Windows V2.
+    // Device-local media paths are stored locally and are never placed in sync payloads.
+    fun saveCommission(dealId: String, data: JSONObject, id: String? = null): String {
+        require(dealId.isNotBlank()) { "A deal is required for commission terms." }
+        val db = writableDatabase
+        val now = Instant.now().toString()
+        val existing = db.rawQuery(
+            "SELECT id,revision,created_at FROM deal_commissions WHERE deal_id=? AND deleted_at IS NULL",
+            arrayOf(dealId)
+        ).use { c -> if (c.moveToFirst()) Triple(c.getString(0), c.getInt(1), c.getString(2)) else null }
+        val recordId = id?.takeIf { it.isNotBlank() } ?: existing?.first ?: UUID.randomUUID().toString()
+        val old = db.rawQuery("SELECT revision,created_at FROM deal_commissions WHERE id=?", arrayOf(recordId))
+            .use { c -> if (c.moveToFirst()) Pair(c.getInt(0), c.getString(1)) else null }
+        val revision = (old?.first ?: 0) + 1
+        val createdAt = old?.second ?: existing?.third ?: now
+        val payload = JSONObject().apply {
+            put("id", recordId); put("dealId", dealId); put("data", data)
+            put("createdAt", createdAt); put("updatedAt", now)
+        }
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put("id", recordId); put("deal_id", dealId); put("data_json", data.toString())
+                put("revision", revision); put("created_at", createdAt); put("updated_at", now)
+                putNull("deleted_at")
+            }
+            db.insertWithOnConflict("deal_commissions", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            addJournal(db, recordId, "commission", "upsert", revision, old?.first ?: 0, payload, now)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        return recordId
+    }
+
+    fun listCommissions(): List<JSONObject> {
+        val result = mutableListOf<JSONObject>()
+        readableDatabase.rawQuery(
+            "SELECT id,deal_id,data_json,created_at,updated_at,revision FROM deal_commissions WHERE deleted_at IS NULL ORDER BY updated_at DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) result.add(JSONObject().apply {
+                put("id", c.getString(0)); put("dealId", c.getString(1))
+                put("data", JSONObject(c.getString(2))); put("createdAt", c.getString(3))
+                put("updatedAt", c.getString(4)); put("revision", c.getInt(5))
+            })
+        }
+        return result
+    }
+
+    fun archiveCommission(id: String) {
+        val db = writableDatabase
+        val now = Instant.now().toString()
+        val row = db.rawQuery(
+            "SELECT deal_id,data_json,revision FROM deal_commissions WHERE id=? AND deleted_at IS NULL",
+            arrayOf(id)
+        ).use { c -> if (c.moveToFirst()) Triple(c.getString(0), c.getString(1), c.getInt(2)) else null }
+            ?: return
+        val revision = row.third + 1
+        val payload = JSONObject().apply {
+            put("id", id); put("dealId", row.first); put("data", JSONObject(row.second)); put("deletedAt", now)
+        }
+        db.beginTransaction()
+        try {
+            db.execSQL("UPDATE deal_commissions SET revision=?,updated_at=?,deleted_at=? WHERE id=?",
+                arrayOf<Any?>(revision, now, now, id))
+            addJournal(db, id, "commission", "delete", revision, revision - 1, payload, now)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun saveFinancePayment(
+        entryId: String, amount: String, paymentDate: String, paymentMethod: String,
+        reference: String = "", notes: String = "", id: String? = null
+    ): String {
+        require(entryId.isNotBlank()) { "A finance entry is required." }
+        require(amount.matches(Regex("^\\\\d+(?:\\\\.\\\\d{1,2})?$")) && amount.toBigDecimalOrNull() != null &&
+            amount.toBigDecimal() > java.math.BigDecimal.ZERO) { "Enter a valid payment amount." }
+        require(paymentDate.matches(Regex("^\\\\d{4}-\\\\d{2}-\\\\d{2}$"))) { "Enter a valid payment date." }
+        require(paymentMethod in listOf("Cash", "Bank transfer", "Cheque", "Online", "Other")) { "Choose a valid payment method." }
+        val db = writableDatabase
+        val now = Instant.now().toString()
+        val paymentId = id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val payload = JSONObject().apply {
+            put("id", paymentId); put("entryId", entryId); put("amount", amount)
+            put("paymentDate", paymentDate); put("paymentMethod", paymentMethod)
+            put("reference", reference); put("notes", notes); put("createdAt", now)
+        }
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put("id", paymentId); put("ledger_entry_id", entryId); put("amount", amount)
+                put("payment_date", paymentDate); put("payment_method", paymentMethod)
+                put("reference", reference); put("notes", notes); put("created_at", now)
+                putNull("deleted_at")
+            }
+            db.insertOrThrow("finance_payments", null, values)
+            addJournal(db, paymentId, "finance_payment", "upsert", 1, 0, payload, now)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        return paymentId
+    }
+
+    fun listFinancePayments(entryId: String): List<JSONObject> {
+        val result = mutableListOf<JSONObject>()
+        readableDatabase.rawQuery(
+            "SELECT id,amount,payment_date,payment_method,reference,notes,created_at FROM finance_payments WHERE ledger_entry_id=? AND deleted_at IS NULL ORDER BY payment_date DESC,created_at DESC",
+            arrayOf(entryId)
+        ).use { c ->
+            while (c.moveToNext()) result.add(JSONObject().apply {
+                put("id", c.getString(0)); put("entryId", entryId); put("amount", c.getString(1))
+                put("paymentDate", c.getString(2)); put("paymentMethod", c.getString(3))
+                put("reference", c.getString(4)); put("notes", c.getString(5)); put("createdAt", c.getString(6))
+            })
+        }
+        return result
+    }
+
+    fun archiveFinancePayment(id: String) {
+        val db = writableDatabase
+        val now = Instant.now().toString()
+        val entryId = db.rawQuery(
+            "SELECT ledger_entry_id FROM finance_payments WHERE id=? AND deleted_at IS NULL", arrayOf(id)
+        ).use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: return
+        db.beginTransaction()
+        try {
+            db.execSQL("UPDATE finance_payments SET deleted_at=? WHERE id=?", arrayOf(now, id))
+            val payload = JSONObject().apply { put("id", id); put("entryId", entryId); put("deletedAt", now) }
+            addJournal(db, id, "finance_payment", "delete", 1, 1, payload, now)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun saveMediaAsset(
+        fileName: String, storedName: String, localPath: String, mimeType: String,
+        fileSize: Long, category: String, description: String = "",
+        propertyId: String? = null, clientId: String? = null, dealId: String? = null,
+        id: String? = null
+    ): String {
+        require(fileName.isNotBlank() && storedName.isNotBlank() && localPath.isNotBlank()) {
+            "File name, stored name and local file path are required."
+        }
+        require(fileSize >= 0L) { "File size cannot be negative." }
+        val db = writableDatabase
+        val now = Instant.now().toString()
+        val assetId = id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val old = db.rawQuery("SELECT revision,created_at FROM media_assets WHERE id=?", arrayOf(assetId))
+            .use { c -> if (c.moveToFirst()) Pair(c.getInt(0), c.getString(1)) else null }
+        val revision = (old?.first ?: 0) + 1
+        val createdAt = old?.second ?: now
+        val payload = JSONObject().apply {
+            put("id", assetId); put("fileName", fileName); put("storedName", storedName)
+            put("mimeType", mimeType); put("fileSize", fileSize); put("category", category)
+            put("description", description); put("propertyId", propertyId ?: JSONObject.NULL)
+            put("clientId", clientId ?: JSONObject.NULL); put("dealId", dealId ?: JSONObject.NULL)
+            put("createdAt", createdAt); put("deletedAt", JSONObject.NULL)
+        }
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put("id", assetId); put("file_name", fileName); put("stored_name", storedName)
+                put("local_path", localPath); put("mime_type", mimeType); put("file_size", fileSize)
+                put("category", category); put("description", description)
+                if (propertyId == null) putNull("property_id") else put("property_id", propertyId)
+                if (clientId == null) putNull("client_id") else put("client_id", clientId)
+                if (dealId == null) putNull("deal_id") else put("deal_id", dealId)
+                put("created_at", createdAt); put("revision", revision); putNull("deleted_at")
+            }
+            db.insertWithOnConflict("media_assets", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            addJournal(db, assetId, "media_asset", "upsert", revision, old?.first ?: 0, payload, now)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        return assetId
+    }
+
+    fun listMediaAssets(): List<JSONObject> {
+        val result = mutableListOf<JSONObject>()
+        readableDatabase.rawQuery(
+            "SELECT id,file_name,stored_name,local_path,mime_type,file_size,category,description,property_id,client_id,deal_id,created_at,revision FROM media_assets WHERE deleted_at IS NULL ORDER BY created_at DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) result.add(JSONObject().apply {
+                put("id", c.getString(0)); put("fileName", c.getString(1)); put("storedName", c.getString(2))
+                put("localPath", c.getString(3)); put("mimeType", c.getString(4)); put("fileSize", c.getLong(5))
+                put("category", c.getString(6)); put("description", c.getString(7))
+                put("propertyId", c.getString(8) ?: JSONObject.NULL); put("clientId", c.getString(9) ?: JSONObject.NULL)
+                put("dealId", c.getString(10) ?: JSONObject.NULL); put("createdAt", c.getString(11))
+                put("revision", c.getInt(12))
+            })
+        }
+        return result
+    }
+
+    fun archiveMediaAsset(id: String) {
+        val db = writableDatabase
+        val now = Instant.now().toString()
+        val row = db.rawQuery(
+            "SELECT file_name,stored_name,mime_type,file_size,category,description,property_id,client_id,deal_id,created_at,revision FROM media_assets WHERE id=? AND deleted_at IS NULL",
+            arrayOf(id)
+        ).use { c ->
+            if (c.moveToFirst()) Array<Any?>(11) { i -> when (i) {
+                0 -> c.getString(0); 1 -> c.getString(1); 2 -> c.getString(2); 3 -> c.getLong(3)
+                4 -> c.getString(4); 5 -> c.getString(5); 6 -> c.getString(6); 7 -> c.getString(7)
+                8 -> c.getString(8); 9 -> c.getString(9); else -> c.getInt(10)
+            } } else null
+        } ?: return
+        val revision = (row[10] as Int) + 1
+        val payload = JSONObject().apply {
+            put("id", id); put("fileName", row[0] as String); put("storedName", row[1] as String)
+            put("mimeType", row[2] as String); put("fileSize", row[3] as Long)
+            put("category", row[4] as String); put("description", row[5] as String)
+            put("propertyId", row[6] ?: JSONObject.NULL); put("clientId", row[7] ?: JSONObject.NULL)
+            put("dealId", row[8] ?: JSONObject.NULL); put("createdAt", row[9] as String); put("deletedAt", now)
+        }
+        db.beginTransaction()
+        try {
+            db.execSQL("UPDATE media_assets SET revision=?,deleted_at=? WHERE id=?", arrayOf<Any?>(revision, now, id))
+            addJournal(db, id, "media_asset", "delete", revision, revision - 1, payload, now)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
     fun pendingChangeCount(): Int = readableDatabase.rawQuery(
         "SELECT COUNT(*) FROM sync_changes WHERE acknowledged_at IS NULL", null
     ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
