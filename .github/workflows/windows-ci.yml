@@ -1,0 +1,37 @@
+name: Windows V3 checks
+
+on:
+  push:
+    paths:
+      - "electron/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.js"
+      - ".github/workflows/windows-ci.yml"
+  pull_request:
+    paths:
+      - "electron/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.js"
+  workflow_dispatch:
+
+jobs:
+  desktop-checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check Electron source syntax
+        run: |
+          node --check electron/main.cjs
+          node --check electron/preload.cjs
+          node --check electron/storage.cjs
+      - name: Build React production bundle
+        run: npm run build
