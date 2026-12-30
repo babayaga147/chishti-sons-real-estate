@@ -26,7 +26,12 @@ async function ensureLocalInstallIdentity() {
     storedId = (await fs.readFile(markerPath, "utf8")).trim();
   }
 
-  if (storedId && storedId !== currentId) {
+  if (!storedId) {
+    await fs.writeFile(markerPath, currentId, "utf8");
+    storedId = currentId;
+  }
+
+  if (storedId !== currentId) {
     const rotated = database.rotateSyncDeviceIdentity();
     await fs.writeFile(markerPath, rotated.deviceId, "utf8");
     return { rotated: true };
