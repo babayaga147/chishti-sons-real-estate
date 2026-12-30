@@ -1,6 +1,7 @@
 package pk.chishtisons.realestate
 
 import android.os.Build
+import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,19 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var pendingNetworkAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val localNetworkPermission = "android.permission.ACCESS_LOCAL_NETWORK"
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val action = pendingNetworkAction
+        pendingNetworkAction = null
+        if (granted) action?.invoke() else error = "Allow Local network access in Android permissions to sync with your PC."
+    }
+    fun withLocalNetworkPermission(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(localNetworkPermission) != PackageManager.PERMISSION_GRANTED) {
+            pendingNetworkAction = action
+            permissionLauncher.launch(localNetworkPermission)
+        } else action()
+    }
 
     Column(modifier.fillMaxSize().verticalScroll(scroll).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -74,7 +88,7 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
                     OutlinedTextField(fingerprint, { fingerprint = it.trim() },
                         label = { Text("Certificate SHA-256 fingerprint") },
                         modifier = Modifier.fillMaxWidth(), minLines = 2)
-                    Button(onClick = {
+                    Button(onClick = { withLocalNetworkPermission {
                         scope.launch {
                             busy = true; error = ""; message = ""
                             try {
@@ -120,7 +134,7 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
                                 error = exception.message ?: "Could not pair with the Windows PC."
                             } finally { busy = false }
                         }
-                    }, enabled = !busy && host.isNotBlank() && pairingCode.length == 8 && fingerprint.isNotBlank(),
+                    } }, enabled = !busy && host.isNotBlank() && pairingCode.length == 8 && fingerprint.isNotBlank(),
                         modifier = Modifier.fillMaxWidth()) {
                         if (busy) CircularProgressIndicator() else Text("Request pairing")
                     }
@@ -135,7 +149,7 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
                     Text(pairing!!.desktopName, style = MaterialTheme.typography.titleMedium)
                     Text("${pairing!!.host}:${pairing!!.port}")
                     Text("Certificate pin verified for each HTTPS request.", color = Color(0xFF168C83))
-                    Button(onClick = {
+                    Button(onClick = { withLocalNetworkPermission {
                         scope.launch {
                             busy = true; error = ""; message = ""
                             try {
@@ -145,10 +159,10 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
                                 error = exception.message ?: "Sync could not be completed."
                             } finally { busy = false }
                         }
-                    }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                         if (busy) CircularProgressIndicator() else Text("Sync now")
                     }
-                    TextButton(onClick = {
+                    TextButton(onClick = { withLocalNetworkPermission {
                         scope.launch {
                             busy = true; error = ""
                             try {
@@ -169,7 +183,7 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
                                 error = exception.message ?: "Could not revoke pairing. Keep the saved connection until the PC is reachable."
                             } finally { busy = false }
                         }
-                    }, enabled = !busy) { Text("Revoke pairing") }
+                    } }, enabled = !busy) { Text("Revoke pairing") }
                 }
             }
         }
