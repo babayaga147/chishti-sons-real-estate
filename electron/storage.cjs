@@ -300,6 +300,11 @@ function openDatabase(filePath) {
       if (!result.changes) throw new Error("This transaction could not be found or is already archived.");
       return { success: true };
     },
+    deleteLedgerEntry(id) {
+      const result = db.prepare("DELETE FROM records WHERE id = ? AND record_type = 'ledger_entry'").run(String(id));
+      if (!result.changes) throw new Error("This transaction could not be found.");
+      return { success: true };
+    },
     listProperties() {
       return listPropertiesQuery.all().map(row => ({
         id: row.id,
