@@ -196,6 +196,15 @@ class LocalSyncServer {
     return { approved: true, deviceId: peer.deviceId };
   }
 
+  async revokePeer(deviceId) {
+    const id = String(deviceId || "").trim();
+    if (!id) throw new Error("Invalid paired device.");
+    const result = this.database.revokeTrustedSyncPeer(id);
+    this.peers.delete(id);
+    await this.savePeers();
+    return result;
+  }
+
   authenticate(request) {
     const header = String(request.headers.authorization || "");
     const token = header.startsWith("Bearer ") ? header.slice(7) : "";
@@ -281,9 +290,7 @@ class LocalSyncServer {
     this.checkEnvelope(body, peer);
 
     if (url.pathname === "/v1/pair/revoke") {
-      this.database.revokeTrustedSyncPeer(peer.deviceId);
-      this.peers.delete(peer.deviceId);
-      await this.savePeers();
+      await this.revokePeer(peer.deviceId);
       return this.send(response, 200, { protocolVersion: 1, revoked: true });
     }
 
