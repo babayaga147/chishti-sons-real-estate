@@ -26,8 +26,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+      - run: npm install
       - name: Check Electron source syntax
         run: |
           node --check electron/main.cjs
