@@ -446,6 +446,16 @@ function openDatabase(filePath) {
         platform=excluded.platform,last_seen_at=excluded.last_seen_at,trusted=1`).run(id,name,platform,now,now);
       return {deviceId:id,deviceName:name,platform,trusted:true};
     },
+    listTrustedSyncPeers() {
+      return db.prepare("SELECT device_id AS deviceId,device_name AS deviceName,platform,first_seen_at AS firstSeenAt,last_seen_at AS lastSeenAt FROM sync_devices WHERE trusted=1 AND device_id <> (SELECT value FROM app_metadata WHERE key='sync_device_id') ORDER BY device_name").all();
+    },
+    revokeTrustedSyncPeer(peerId) {
+      const id=String(peerId||"").trim();
+      if (!id || id===this.getSyncDeviceInfo().deviceId) throw new Error("Invalid paired device.");
+      const result=db.prepare("UPDATE sync_devices SET trusted=0 WHERE device_id=?").run(id);
+      db.prepare("DELETE FROM sync_peer_state WHERE peer_device_id=?").run(id);
+      return {revoked:result.changes>0,deviceId:id};
+    },
     listPendingSyncChangesForPeer(peerId, limit=200) {
       const peer=db.prepare("SELECT trusted FROM sync_devices WHERE device_id=?").get(peerId);
       if(!peer?.trusted) throw new Error("Peer is not paired.");
