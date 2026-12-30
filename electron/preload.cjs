@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld("chishti", {
   startSyncPairing: () => ipcRenderer.invoke("sync:pair:start"),
   approveSyncPairing: requestId => ipcRenderer.invoke("sync:pair:approve", requestId),
   rejectSyncPairing: requestId => ipcRenderer.invoke("sync:pair:reject", requestId),
+  listSyncPeers: () => ipcRenderer.invoke("sync:peers"),
+  revokeSyncPeer: deviceId => ipcRenderer.invoke("sync:peer:revoke", deviceId),
   stopSyncTransport: () => ipcRenderer.invoke("sync:transport:stop"),
   onSyncPairRequest: callback => { const listener = (_event, request) => callback(request); ipcRenderer.on("sync:pair-request", listener); return () => ipcRenderer.removeListener("sync:pair-request", listener); },
   getAppInfo: () => ipcRenderer.invoke("settings:app-info:get"),
