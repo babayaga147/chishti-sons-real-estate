@@ -260,7 +260,8 @@ function openDatabase(filePath) {
         reference: String(input.reference || "").trim(),
         notes: String(input.notes || "").trim(),
         dueDate: String(input.dueDate || "").trim(),
-        paymentStatus: String(input.paymentStatus || (input.transactionType === "Expense" ? "Unpaid" : "Paid"))
+        paidAmount: String(input.paidAmount ?? (input.paymentStatus === "Paid" ? input.amount ?? "0" : "0")).trim(),
+        paymentStatus: String(input.paymentStatus || "Unpaid")
       };
       const validAmount = /^\d+(?:\.\d{1,2})?$/.test(entry.amount) && Number.isFinite(Number(entry.amount)) && Number(entry.amount) > 0;
       if (!["Income", "Expense"].includes(entry.transactionType)) throw new Error("Choose Income or Expense.");
@@ -269,9 +270,10 @@ function openDatabase(filePath) {
       if (!validAmount) throw new Error("Enter an amount greater than zero, using digits and up to two decimal places.");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.entryDate) || Number.isNaN(Date.parse(entry.entryDate))) throw new Error("Choose a valid transaction date.");
       if (!["Cash", "Bank transfer", "Cheque", "Online", "Other"].includes(entry.paymentMethod)) throw new Error("Choose a valid payment method.");
-      if (!["Paid", "Unpaid"].includes(entry.paymentStatus)) throw new Error("Choose Paid or Unpaid.");
+      if (!/^\\d+(?:\\.\\d{1,2})?$/.test(entry.paidAmount) || !Number.isFinite(Number(entry.paidAmount)) || Number(entry.paidAmount) < 0 || Number(entry.paidAmount) > Number(entry.amount)) throw new Error("Enter a paid amount between zero and the total amount.");
+      entry.paymentStatus = Number(entry.paidAmount) === 0 ? "Unpaid" : Number(entry.paidAmount) >= Number(entry.amount) ? "Paid" : "Partial";
       if (entry.dueDate && (!/^\d{4}-\d{2}-\d{2}$/.test(entry.dueDate) || Number.isNaN(Date.parse(entry.dueDate)))) throw new Error("Choose a valid payment due date.");
-      if (entry.transactionType === "Income") entry.paymentStatus = "Paid";
+
       if (entry.reference.length > 120 || entry.notes.length > 2000) throw new Error("Reference or notes exceed the allowed length.");
       if (entry.propertyId && !db.prepare("SELECT id FROM records WHERE id = ? AND record_type = 'property' AND deleted_at IS NULL").get(entry.propertyId)) throw new Error("Select an active property or clear the property field.");
       if (entry.clientId && !db.prepare("SELECT id FROM records WHERE id = ? AND record_type = 'contact' AND deleted_at IS NULL").get(entry.clientId)) throw new Error("Select an active client or clear the client field.");
