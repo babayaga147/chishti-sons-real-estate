@@ -283,6 +283,31 @@ function openDatabase(filePath) {
       if (!result.changes) throw new Error("This property could not be found or is already archived.");
       return { success: true };
     },
+    getBusinessProfile() {
+      const row = db.prepare("SELECT value FROM app_metadata WHERE key = ?").get("business_profile");
+      const defaults = { businessName: "Chishti & Sons Real Estate", tagline: "", phone: "", email: "", address: "", city: "", notes: "" };
+      if (!row) return defaults;
+      try { return { ...defaults, ...JSON.parse(row.value) }; }
+      catch { return defaults; }
+    },
+    saveBusinessProfile(input) {
+      const profile = {
+        businessName: String(input.businessName || "").trim(),
+        tagline: String(input.tagline || "").trim(),
+        phone: String(input.phone || "").trim(),
+        email: String(input.email || "").trim(),
+        address: String(input.address || "").trim(),
+        city: String(input.city || "").trim(),
+        notes: String(input.notes || "").trim()
+      };
+      if (!profile.businessName) throw new Error("Please enter your business name.");
+      if (profile.businessName.length > 120 || profile.tagline.length > 180 || profile.phone.length > 50 || profile.email.length > 160 || profile.address.length > 240 || profile.city.length > 100 || profile.notes.length > 1000) {
+        throw new Error("One or more fields exceed the allowed length.");
+      }
+      db.prepare("INSERT INTO app_metadata(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .run("business_profile", JSON.stringify(profile));
+      return profile;
+    },
     close() { db.close(); }
   };
 }
