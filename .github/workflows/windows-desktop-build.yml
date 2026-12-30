@@ -1,0 +1,44 @@
+name: Windows desktop installer
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "electron/**"
+      - "src/**"
+      - "public/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.js"
+      - ".github/workflows/windows-desktop-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build Windows x64 installer
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build and package the desktop app
+        run: npm run dist:win
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: chishti-sons-windows-x64-installer
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 14
