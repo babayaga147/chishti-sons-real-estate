@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld("chishti", {
   getStatus: () => ipcRenderer.invoke("app:status"),
   getSyncDeviceInfo: () => ipcRenderer.invoke("sync:device-info"),
   getSyncStatus: () => ipcRenderer.invoke("sync:status"),
+  listSyncActivity: () => ipcRenderer.invoke("sync:activity"),
   getAppInfo: () => ipcRenderer.invoke("settings:app-info:get"),
   getBusinessProfile: () => ipcRenderer.invoke("settings:business-profile:get"),
   saveBusinessProfile: profile => ipcRenderer.invoke("settings:business-profile:save", profile),
