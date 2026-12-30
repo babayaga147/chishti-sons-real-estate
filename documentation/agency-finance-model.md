@@ -84,3 +84,13 @@ Do not silently treat unpaid commission as cash or unpaid bills as paid expenses
 - Do not auto-create duplicate commission records when a deal is edited or reopened.
 - Use stable IDs and payment history to support future device synchronization.
 - No legacy data migration or production database change is authorized by this specification alone.
+
+
+## Manual entry and monthly payment reminders
+
+- Every agency financial entry is created manually by the user. This includes salaries, salary advances, office rent, utilities, bills, marketing, transport, maintenance, commission receipts, and co-broker payouts.
+- The app must not automatically generate or post recurring expense entries.
+- Provide a monthly reminder on the 5th day of each month to review upcoming payments.
+- The reminder is a prompt only. It must not mark anything as due/paid or create a financial entry.
+- Upcoming payment items are shown only when the user has manually entered them with a due date and an unpaid or partially paid balance.
+- Allow the user to mark reminders reviewed or dismiss them without changing the underlying payment or expense record.
