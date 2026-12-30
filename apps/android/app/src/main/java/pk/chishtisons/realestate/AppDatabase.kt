@@ -16,7 +16,7 @@ data class AppRecord(
     val updatedAt: String
 )
 
-class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mobile.sqlite", null, 3) {
+class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mobile.sqlite", null, 4) {
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.setForeignKeyConstraintsEnabled(true)
@@ -49,6 +49,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         db.execSQL("INSERT INTO app_metadata(key,value) VALUES('schema_version','3')")
         db.execSQL("INSERT INTO app_metadata(key,value) VALUES('device_id','${UUID.randomUUID()}')")
         createExtendedSyncTables(db)
+        createPeerAckTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -60,6 +61,16 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
             createExtendedSyncTables(db)
             db.execSQL("UPDATE app_metadata SET value='3' WHERE key='schema_version'")
         }
+        if (oldVersion < 4) {
+            createPeerAckTables(db)
+            db.execSQL("UPDATE app_metadata SET value='4' WHERE key='schema_version'")
+        }
+    }
+
+    private fun createPeerAckTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_peer_ack (change_id TEXT NOT NULL, peer_device_id TEXT NOT NULL, acknowledged_at TEXT NOT NULL, PRIMARY KEY(change_id,peer_device_id))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_peer_state (peer_device_id TEXT PRIMARY KEY NOT NULL, last_sync_at TEXT, last_error TEXT)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sync_peer_ack_peer ON sync_peer_ack(peer_device_id,acknowledged_at)")
     }
 
     private fun createExtendedSyncTables(db: SQLiteDatabase) {
@@ -123,9 +134,13 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         val revision = change.optInt("revision", -1)
         val baseRevision = change.optInt("baseRevision", -1)
         val payload = change.optJSONObject("payload") ?: throw IllegalArgumentException("Missing change payload.")
-        require(changeId.isNotBlank() && sourceId.isNotBlank() && entity in listOf("contact","property","deal","ledger_entry","meeting"))
+        require(changeId.isNotBlank() && sourceId.isNotBlank() && sourceId != getSyncDeviceId())
+        require(entity in listOf("contact","property","deal","ledger_entry","meeting"))
         require(recordId.isNotBlank() && operation in listOf("upsert","delete") && revision > 0 && baseRevision >= 0)
         require(change.optInt("journalVersion") == 2)
+        require(payload.optString("id") == recordId && payload.optString("recordType") == entity)
+        val trusted = readableDatabase.rawQuery("SELECT trusted FROM sync_devices WHERE device_id=?", arrayOf(sourceId)).use { c -> c.moveToFirst() && c.getInt(0) == 1 }
+        require(trusted) { "The sending device is not paired with this installation." }
         val db = writableDatabase
         val now = Instant.now().toString()
         db.beginTransaction()
@@ -498,6 +513,54 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         try {
             db.execSQL("UPDATE media_assets SET revision=?,deleted_at=? WHERE id=?", arrayOf<Any?>(revision, now, id))
             addJournal(db, id, "media_asset", "delete", revision, revision - 1, payload, now)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+
+    fun registerTrustedSyncPeer(peerId: String, name: String, platform: String) {
+        require(peerId.isNotBlank() && peerId != getSyncDeviceId() && name.isNotBlank())
+        val now = Instant.now().toString()
+        writableDatabase.execSQL("""INSERT INTO sync_devices(device_id,device_name,platform,trusted,first_seen_at,last_seen_at)
+            VALUES(?,?,?,1,?,?) ON CONFLICT(device_id) DO UPDATE SET device_name=excluded.device_name,
+            platform=excluded.platform,trusted=1,last_seen_at=excluded.last_seen_at""",
+            arrayOf(peerId,name,platform,now,now))
+    }
+
+    fun exportPendingSyncChangesForPeer(peerId: String, limit: Int = 200): JSONArray {
+        require(peerId.isNotBlank() && peerId != getSyncDeviceId() && limit in 1..1000)
+        val trusted = readableDatabase.rawQuery("SELECT trusted FROM sync_devices WHERE device_id=?", arrayOf(peerId)).use { c -> c.moveToFirst() && c.getInt(0) == 1 }
+        require(trusted) { "Peer is not paired." }
+        val result = JSONArray()
+        readableDatabase.rawQuery("""SELECT c.change_id,c.record_id,c.operation,c.revision,c.payload_json,c.created_at,
+            c.source_device_id,c.entity_type,c.base_revision,c.journal_version
+            FROM sync_changes c LEFT JOIN sync_peer_ack a ON a.change_id=c.change_id AND a.peer_device_id=?
+            WHERE a.change_id IS NULL AND c.journal_version=2 AND c.source_device_id=?
+            ORDER BY c.created_at,c.change_id LIMIT ?""",
+            arrayOf(peerId,getSyncDeviceId(),limit.toString())).use { c ->
+            while (c.moveToNext()) result.put(JSONObject().apply {
+                put("changeId",c.getString(0)); put("recordId",c.getString(1)); put("operation",c.getString(2))
+                put("revision",c.getInt(3)); put("payload",JSONObject(c.getString(4))); put("createdAt",c.getString(5))
+                put("sourceDeviceId",c.getString(6)); put("entityType",c.getString(7)); put("baseRevision",c.getInt(8)); put("journalVersion",c.getInt(9))
+            })
+        }
+        return result
+    }
+
+    fun acknowledgeSyncChangesForPeer(peerId: String, ids: List<String>) {
+        require(peerId.isNotBlank() && peerId != getSyncDeviceId() && ids.size <= 1000 && ids.all { it.isNotBlank() })
+        val db = writableDatabase
+        val trusted = db.rawQuery("SELECT trusted FROM sync_devices WHERE device_id=?", arrayOf(peerId)).use { c -> c.moveToFirst() && c.getInt(0) == 1 }
+        require(trusted) { "Peer is not paired." }
+        val now = Instant.now().toString()
+        db.beginTransaction()
+        try {
+            ids.distinct().forEach { id ->
+                db.execSQL("""INSERT OR IGNORE INTO sync_peer_ack(change_id,peer_device_id,acknowledged_at)
+                    SELECT change_id,?,? FROM sync_changes WHERE change_id=? AND source_device_id=?""",
+                    arrayOf(peerId,now,id,getSyncDeviceId()))
+            }
+            db.execSQL("INSERT OR REPLACE INTO sync_peer_state(peer_device_id,last_sync_at,last_error) VALUES(?,?,NULL)", arrayOf(peerId,now))
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
