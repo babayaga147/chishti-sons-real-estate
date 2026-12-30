@@ -312,7 +312,12 @@ function openDatabase(filePath) {
         const receivedAmount = old?.payers?.[i]?.receivedAmount || p.receivedAmount;
         if (Number(receivedAmount) > Number(p.amount)) throw new Error("An agreed payer amount cannot be lower than receipts already recorded.");
         return {...p, receivedAmount};
-      }), agents, receipts: old?.receipts || [], notes: String(input.notes || "").trim() };
+      }), agents: agents.map((a) => {
+        const previous = old?.agents?.find(x => x.name.trim().toLowerCase() === a.name.trim().toLowerCase());
+        const receivedAmount = previous?.receivedAmount || "0";
+        if (Number(receivedAmount) > Number(a.shareAmount)) throw new Error("A co-agent share cannot be reduced below the amount already paid.");
+        return {...a, receivedAmount, payouts: previous?.payouts || []};
+      }), receipts: old?.receipts || [], notes: String(input.notes || "").trim() };
       if (record.notes.length > 1500) throw new Error("Commission notes are too long.");
       db.prepare(`INSERT INTO deal_commissions(id,deal_id,data_json,created_at,updated_at) VALUES(?,?,?,?,?)
         ON CONFLICT(deal_id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at`)
@@ -343,6 +348,33 @@ function openDatabase(filePath) {
       const now = new Date().toISOString();
       db.prepare("UPDATE deal_commissions SET data_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(record), now, commissionId);
       return { ...receipt, receivedAmount: payer.receivedAmount };
+    },
+    addCommissionPayout(input) {
+      const commissionId = String(input.commissionId || "");
+      const agentIndex = Number(input.agentIndex);
+      const amount = String(input.amount ?? "").trim();
+      const paymentDate = String(input.paymentDate || "").trim();
+      const paymentMethod = String(input.paymentMethod || "Cash");
+      const reference = String(input.reference || "").trim();
+      const notes = String(input.notes || "").trim();
+      if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) throw new Error("Enter a payout amount greater than zero.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate))) throw new Error("Choose a valid payout date.");
+      if (!["Cash","Bank transfer","Cheque","Online","Other"].includes(paymentMethod)) throw new Error("Choose a valid payment method.");
+      if (reference.length > 120 || notes.length > 1000) throw new Error("Reference or notes are too long.");
+      const row = db.prepare("SELECT * FROM deal_commissions WHERE id = ?").get(commissionId);
+      if (!row) throw new Error("Commission terms were not found.");
+      const record = JSON.parse(row.data_json);
+      const agent = record.agents?.[agentIndex];
+      if (!agent) throw new Error("Choose a valid co-agent.");
+      const paid = Number(agent.receivedAmount || 0);
+      const remaining = Number(agent.shareAmount) - paid;
+      if (Number(amount) > remaining + 0.000001) throw new Error("Payout exceeds this co-agent's outstanding share.");
+      const payout = { id: randomUUID(), agentName: agent.name, agentIndex, amount, paymentDate, paymentMethod, reference, notes };
+      agent.receivedAmount = (paid + Number(amount)).toFixed(2).replace(/\.00$/, "");
+      agent.payouts = [...(agent.payouts || []), payout];
+      const now = new Date().toISOString();
+      db.prepare("UPDATE deal_commissions SET data_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(record), now, commissionId);
+      return { ...payout, receivedAmount: agent.receivedAmount };
     },
     listLedgerEntries() {
       return db.prepare(`
