@@ -380,7 +380,7 @@ private fun RecordDialog(module: String, initial: AppRecord?, onDismiss: () -> U
                         var expanded by remember(spec.key) { mutableStateOf(false) }
                         ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
                             OutlinedTextField(value = values[spec.key] ?: spec.options.first(), onValueChange = {},
-                                readOnly = true, label = { Text(spec.label) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                                readOnly = true, label = { Text(spec.label) }, modifier = Modifier.menuAnchor(type = MenuAnchorType.PrimaryNotEditable).fillMaxWidth())
                             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                 spec.options.forEach { option ->
                                     DropdownMenuItem(text = { Text(option) }, onClick = { values[spec.key] = option; expanded = false })
