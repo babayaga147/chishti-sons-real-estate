@@ -29,7 +29,16 @@ object SyncEngine {
         var applied = 0
         var conflicts = 0
         var duplicates = 0
-        val outgoing = database.exportPendingSyncChangesForPeer(peerId, PAGE_SIZE)
+        val allOutgoing = database.exportPendingSyncChangesForPeer(peerId, PAGE_SIZE)
+        val outgoing = JSONArray()
+        for (index in 0 until allOutgoing.length()) {
+            val candidate = JSONArray(outgoing.toString()).put(allOutgoing.getJSONObject(index))
+            if (candidate.toString().toByteArray(Charsets.UTF_8).size > 900_000) break
+            outgoing.put(allOutgoing.getJSONObject(index))
+        }
+        if (allOutgoing.length() > 0 && outgoing.length() == 0) {
+            throw IllegalStateException("A single pending record is too large for the V1 sync limit.")
+        }
         val sentIds = (0 until outgoing.length()).map { outgoing.getJSONObject(it).getString("changeId") }
         var sent = 0
         if (outgoing.length() > 0) {
