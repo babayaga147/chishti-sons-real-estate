@@ -587,9 +587,16 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         } finally { db.endTransaction() }
     }
 
-    fun pendingChangeCount(): Int = readableDatabase.rawQuery(
-        "SELECT COUNT(*) FROM sync_changes WHERE acknowledged_at IS NULL", null
-    ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+    fun pendingChangeCount(): Int = readableDatabase.rawQuery("""
+        SELECT COUNT(*) FROM sync_changes c
+        WHERE c.journal_version=2 AND c.source_device_id=(SELECT value FROM app_metadata WHERE key='device_id')
+          AND c.entity_type IN ('contact','property','deal','ledger_entry','meeting')
+          AND (
+            NOT EXISTS (SELECT 1 FROM sync_devices p WHERE p.device_id<>(SELECT value FROM app_metadata WHERE key='device_id') AND p.trusted=1)
+            OR EXISTS (SELECT 1 FROM sync_devices p WHERE p.device_id<>(SELECT value FROM app_metadata WHERE key='device_id') AND p.trusted=1
+              AND NOT EXISTS (SELECT 1 FROM sync_peer_ack a WHERE a.change_id=c.change_id AND a.peer_device_id=p.device_id))
+          )
+    """.trimIndent(), null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
     private fun addJournal(db: SQLiteDatabase, id: String, type: String, operation: String,
                            revision: Int, baseRevision: Int, payload: JSONObject, now: String) {
