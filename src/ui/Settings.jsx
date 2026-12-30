@@ -13,6 +13,9 @@ export default function SettingsPage() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
   const [backupError, setBackupError] = useState("");
+  const [legacyBusy, setLegacyBusy] = useState(false);
+  const [legacyMessage, setLegacyMessage] = useState("");
+  const [legacyError, setLegacyError] = useState("");
   const [syncInfo, setSyncInfo] = useState(null);
   const [syncStatus, setSyncStatus] = useState(null);
   const [syncActivity, setSyncActivity] = useState([]);
@@ -135,6 +138,24 @@ export default function SettingsPage() {
     finally { setBackupBusy(false); }
   };
 
+  const importLegacyBackup = async () => {
+    const confirmed = window.confirm("Importing the previous app backup will replace the current V3 business records (clients, properties, deals, finance entries and meetings). A separate SQLite safety backup will be created first. Your business profile, device identity, sync pairing and sync history will be preserved. Continue?");
+    if (!confirmed) return;
+    setLegacyBusy(true); setLegacyMessage(""); setLegacyError("");
+    try {
+      const result = await window.chishti.importLegacyJsonBackup();
+      if (result.canceled) return;
+      if (result.alreadyImported) {
+        setLegacyMessage("This exact legacy backup has already been imported. No records were changed.");
+      } else {
+        const counts = result.imported || {};
+        const total = Object.values(counts).reduce((sum, value) => sum + Number(value || 0), 0);
+        setLegacyMessage(`Imported ${total} records: ${counts.contacts || 0} clients, ${counts.properties || 0} properties, ${counts.deals || 0} deals and ${counts.ledger || 0} finance entries. Existing V3 business records were replaced. Safety backup: ${result.safetyPath}`);
+      }
+    } catch (err) { setLegacyError(err.message || "Legacy backup import failed. The database transaction was rolled back."); }
+    finally { setLegacyBusy(false); }
+  };
+
   return <section className="settings-page">
     <div className="welcome-row properties-welcome"><div><div className="eyebrow">WORKSPACE SETTINGS</div><h1>Settings</h1><p>Manage your business profile, device information and data safety.</p></div></div>
     <div className="settings-layout">
@@ -213,6 +234,14 @@ export default function SettingsPage() {
           <div className="sync-activity-head"><div><b>Recent local changes</b><small>Only change type and time are shown here. Record contents stay private.</small></div><button className="outline-button" type="button" onClick={refreshSyncActivity} disabled={syncRefreshing}><RefreshCw size={14}/>{syncRefreshing ? "Refreshing…" : "Refresh"}</button></div>
           {syncError && <div className="form-error" role="alert">{syncError}</div>}
           {syncActivity.length ? <div className="sync-activity-list">{syncActivity.map(item=><div className="sync-activity-row" key={item.changeId}><span className={item.operation === "delete" ? "sync-operation-delete" : "sync-operation-upsert"}>{item.operation === "delete" ? "Delete" : "Change"}</span><b>{item.entityType}</b><time>{new Date(item.createdAt).toLocaleString()}</time></div>)}</div> : <p className="settings-hint">No journalled changes yet. Create or edit a test record, then refresh this list.</p>}
+        </section>
+        <section className="panel settings-device-panel backup-panel">
+          <div className="panel-heading"><div><h2>Import previous app data</h2><p>Move your old JSON records into Chishti & Sons Real Estate V3.</p></div><Upload size={18}/></div>
+          <div className="backup-explainer"><Database size={18}/><p><b>One-time migration:</b> imports clients, properties, deals and finance ledger entries. Existing V3 business records are replaced in one database transaction. A separate SQLite safety backup is created automatically first. Your business profile, Windows device identity, paired devices and sync history are kept. Legacy source fields are retained with imported records.</p></div>
+          <div className="backup-actions"><button className="primary-button" type="button" onClick={importLegacyBackup} disabled={legacyBusy}>{legacyBusy ? "Importing…" : "Import old JSON backup"}</button></div>
+          {legacyMessage && <div className="settings-success" role="status">{legacyMessage}</div>}
+          {legacyError && <div className="form-error" role="alert">{legacyError}</div>}
+          <p className="settings-hint backup-warning"><AlertTriangle size={14}/> The JSON does not contain the actual property photo/video files. They must be copied separately if you still have them.</p>
         </section>
         <section className="panel settings-device-panel backup-panel">
           <div className="panel-heading"><div><h2>Backup & restore</h2><p>Protect your V3 records with a separate database backup.</p></div><ShieldCheck size={18}/></div>
