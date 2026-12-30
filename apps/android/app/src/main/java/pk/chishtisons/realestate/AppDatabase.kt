@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
+import org.json.JSONArray
 import java.time.Instant
 import java.util.UUID
 
@@ -70,6 +71,106 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_mobile_payments_entry ON finance_payments(ledger_entry_id, payment_date, created_at)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_mobile_media_created ON media_assets(created_at)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sync_applied_record ON sync_applied_changes(entity_type, record_id)")
+    }
+
+    // V2 sync exchange primitives. These methods do not open a network listener.
+    fun getSyncDeviceId(): String = readableDatabase.rawQuery(
+        "SELECT value FROM app_metadata WHERE key='device_id'", null
+    ).use { c -> if (c.moveToFirst()) c.getString(0) else throw IllegalStateException("Device identity is missing.") }
+
+    fun exportPendingSyncChanges(limit: Int = 200): JSONArray {
+        require(limit in 1..1000) { "Invalid sync batch size." }
+        val result = JSONArray()
+        readableDatabase.rawQuery(
+            "SELECT change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version FROM sync_changes WHERE acknowledged_at IS NULL ORDER BY created_at,change_id LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                result.put(JSONObject().apply {
+                    put("changeId", c.getString(0)); put("recordId", c.getString(1))
+                    put("operation", c.getString(2)); put("revision", c.getInt(3))
+                    put("payload", JSONObject(c.getString(4))); put("createdAt", c.getString(5))
+                    put("sourceDeviceId", c.getString(6)); put("entityType", c.getString(7))
+                    put("baseRevision", c.getInt(8)); put("journalVersion", c.getInt(9))
+                })
+            }
+        }
+        return result
+    }
+
+    fun acknowledgeSyncChanges(changeIds: List<String>) {
+        if (changeIds.isEmpty()) return
+        require(changeIds.size <= 1000 && changeIds.all { it.isNotBlank() })
+        val db = writableDatabase
+        val now = Instant.now().toString()
+        db.beginTransaction()
+        try {
+            changeIds.distinct().forEach { id ->
+                db.execSQL("UPDATE sync_changes SET acknowledged_at=? WHERE change_id=?", arrayOf(now, id))
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    // Incoming ordinary records are applied idempotently. A revision mismatch is
+    // recorded as a conflict; local data is never silently overwritten.
+    fun applyIncomingRecordChange(change: JSONObject): String {
+        val changeId = change.optString("changeId")
+        val sourceId = change.optString("sourceDeviceId")
+        val entity = change.optString("entityType")
+        val recordId = change.optString("recordId")
+        val operation = change.optString("operation")
+        val revision = change.optInt("revision", -1)
+        val baseRevision = change.optInt("baseRevision", -1)
+        val payload = change.optJSONObject("payload") ?: throw IllegalArgumentException("Missing change payload.")
+        require(changeId.isNotBlank() && sourceId.isNotBlank() && entity in listOf("contact","property","deal","ledger_entry","meeting"))
+        require(recordId.isNotBlank() && operation in listOf("upsert","delete") && revision > 0 && baseRevision >= 0)
+        require(change.optInt("journalVersion") == 2)
+        val db = writableDatabase
+        val now = Instant.now().toString()
+        db.beginTransaction()
+        try {
+            val already = db.rawQuery("SELECT 1 FROM sync_applied_changes WHERE change_id=?", arrayOf(changeId)).use { it.moveToFirst() }
+            if (already) { db.setTransactionSuccessful(); return "duplicate" }
+            val local = db.rawQuery("SELECT revision,data_json,record_type,created_at,updated_at,deleted_at FROM records WHERE id=?", arrayOf(recordId)).use { c ->
+                if (c.moveToFirst()) JSONObject().apply {
+                    put("revision", c.getInt(0)); put("data", JSONObject(c.getString(1)))
+                    put("type", c.getString(2)); put("createdAt", c.getString(3))
+                    put("updatedAt", c.getString(4)); put("deletedAt", c.getString(5))
+                } else null
+            }
+            val localRevision = local?.optInt("revision") ?: 0
+            if (localRevision != baseRevision) {
+                val conflict = ContentValues().apply {
+                    put("conflict_id", UUID.randomUUID().toString()); put("entity_type", entity)
+                    put("record_id", recordId); put("local_payload_json", local?.toString() ?: "{}")
+                    put("remote_payload_json", change.toString()); put("detected_at", now)
+                }
+                db.insertOrThrow("sync_conflicts", null, conflict)
+                db.insertOrThrow("sync_applied_changes", null, ContentValues().apply {
+                    put("change_id", changeId); put("source_device_id", sourceId)
+                    put("entity_type", entity); put("record_id", recordId); put("applied_at", now)
+                })
+                db.setTransactionSuccessful()
+                return "conflict"
+            }
+            val data = payload.optJSONObject("data") ?: JSONObject()
+            val createdAt = payload.optString("createdAt", now)
+            val updatedAt = payload.optString("updatedAt", now)
+            val deletedAt = if (operation == "delete") payload.optString("deletedAt", now) else null
+            val values = ContentValues().apply {
+                put("id", recordId); put("record_type", entity); put("data_json", data.toString())
+                put("revision", revision); put("created_at", createdAt); put("updated_at", updatedAt)
+                if (deletedAt == null) putNull("deleted_at") else put("deleted_at", deletedAt)
+            }
+            db.insertWithOnConflict("records", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            db.insertOrThrow("sync_applied_changes", null, ContentValues().apply {
+                put("change_id", changeId); put("source_device_id", sourceId)
+                put("entity_type", entity); put("record_id", recordId); put("applied_at", now)
+            })
+            db.setTransactionSuccessful()
+            return "applied"
+        } finally { db.endTransaction() }
     }
 
     fun activeRecordCount(type: String): Int = readableDatabase.rawQuery(
