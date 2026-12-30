@@ -9,6 +9,31 @@ let database;
 const databasePath = () => path.join(app.getPath("userData"), "chishti-v3.sqlite");
 const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
 
+async function ensureLocalInstallIdentity() {
+  const markerPath = path.join(app.getPath("userData"), "local-installation-id.txt");
+  const currentId = database.getSyncDeviceInfo().deviceId;
+  let storedId = "";
+  try {
+    storedId = (await fs.readFile(markerPath, "utf8")).trim();
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+
+  if (!storedId) {
+    await fs.writeFile(markerPath, currentId, { flag: "wx" }).catch(async error => {
+      if (error.code !== "EEXIST") throw error;
+    });
+    storedId = (await fs.readFile(markerPath, "utf8")).trim();
+  }
+
+  if (storedId && storedId !== currentId) {
+    const rotated = database.rotateSyncDeviceIdentity();
+    await fs.writeFile(markerPath, rotated.deviceId, "utf8");
+    return { rotated: true };
+  }
+  return { rotated: false };
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -92,6 +117,7 @@ async function restoreDatabaseBackup() {
     movedCurrent = true;
     await fs.rename(stagedPath, activePath);
     database = openDatabase(activePath);
+    await ensureLocalInstallIdentity();
   } catch (error) {
     try { if (database?.open) database.close(); } catch {}
     if (movedCurrent) {
@@ -99,13 +125,15 @@ async function restoreDatabaseBackup() {
       await fs.copyFile(safetyPath, activePath);
     }
     database = openDatabase(activePath);
+    await ensureLocalInstallIdentity();
     throw new Error(`Restore was not completed. The previous database was recovered from its safety copy. ${error.message}`);
   }
   return { success: true, safetyPath };
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   database = openDatabase(databasePath());
+  await ensureLocalInstallIdentity();
   ipcMain.handle("backup:create", () => createDatabaseBackup());
   ipcMain.handle("backup:restore", () => restoreDatabaseBackup());
   ipcMain.handle("settings:app-info:get", () => ({ appVersion: app.getVersion(), deviceName: require("node:os").hostname(), platform: process.platform, database: "Connected", dataMode: "Local-only", databasePath: databasePath() }));
