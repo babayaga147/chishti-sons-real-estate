@@ -201,3 +201,28 @@ test("revoking a paired device invalidates its token and outstanding pairing res
   assert.equal(server.authenticate({ headers: { authorization: `Bearer ${token}` } }), null);
   assert.equal(server.pending.has("pending-revoke"), false);
 });
+
+test("pairing rejects wrong-length codes safely and rate-limits guesses", async () => {
+  const server = makeServer();
+  server.pairingCode = "12345678";
+  server.pairingExpiresAt = Date.now() + 60_000;
+  const first = fakeHttpResponse();
+  await server.handle(fakeHttpRequest("/v1/pair/request", {
+    protocolVersion: 1, pairingCode: "1", deviceId: "android-x",
+    deviceName: "Synthetic Android", platform: "android"
+  }), first);
+  assert.equal(first.statusCode, 403);
+  for (let i = 0; i < 9; i++) {
+    const response = fakeHttpResponse();
+    await server.handle(fakeHttpRequest("/v1/pair/request", {
+      protocolVersion: 1, pairingCode: "00000000", deviceId: "android-x",
+      deviceName: "Synthetic Android", platform: "android"
+    }), response);
+  }
+  const limited = fakeHttpResponse();
+  await server.handle(fakeHttpRequest("/v1/pair/request", {
+    protocolVersion: 1, pairingCode: "00000000", deviceId: "android-x",
+    deviceName: "Synthetic Android", platform: "android"
+  }), limited);
+  assert.equal(limited.statusCode, 429);
+});
