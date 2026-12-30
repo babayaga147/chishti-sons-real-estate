@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-This milestone adds a stable local device identity, a SQLite change journal for core records, and a Settings status panel. It does **not** enable network transport or pair a phone yet. No record is transmitted, and no cloud service is used.
+The original local identity and journal foundation is now extended on the isolated `feature-lan-sync-transport` branch with a private-LAN HTTPS listener, explicit two-sided pairing, Android certificate pinning, and a bounded core-record exchange client. It is not merged into `main`. The branch has automated synthetic tests and a successful Android APK build, but physical-device Wi-Fi testing is still required before enabling it for business use. No cloud service is used.
 
 ## Local device identity
 
