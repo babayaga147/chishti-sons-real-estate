@@ -212,9 +212,9 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         reference: String = "", notes: String = "", id: String? = null
     ): String {
         require(entryId.isNotBlank()) { "A finance entry is required." }
-        require(amount.matches(Regex("^\\\\d+(?:\\\\.\\\\d{1,2})?$")) && amount.toBigDecimalOrNull() != null &&
+        require(amount.matches(Regex("^\\d+(?:\\.\\d{1,2})?$")) && amount.toBigDecimalOrNull() != null &&
             amount.toBigDecimal() > java.math.BigDecimal.ZERO) { "Enter a valid payment amount." }
-        require(paymentDate.matches(Regex("^\\\\d{4}-\\\\d{2}-\\\\d{2}$"))) { "Enter a valid payment date." }
+        require(paymentDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) { "Enter a valid payment date." }
         require(paymentMethod in listOf("Cash", "Bank transfer", "Cheque", "Online", "Other")) { "Choose a valid payment method." }
         val db = writableDatabase
         val now = Instant.now().toString()
