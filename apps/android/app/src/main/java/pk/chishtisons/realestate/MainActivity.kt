@@ -300,6 +300,7 @@ private fun RecordsScreen(database: AppDatabase, module: String, refresh: Int, m
     var paymentDate by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
     var paymentMethod by remember { mutableStateOf("Cash") }
     var paymentReference by remember { mutableStateOf("") }
+    var paymentNotes by remember { mutableStateOf("") }
     var sidecarRefresh by remember { mutableIntStateOf(0) }
     var sidecarError by remember { mutableStateOf("") }
     val filtered = records.filter { record ->
@@ -340,7 +341,7 @@ private fun RecordsScreen(database: AppDatabase, module: String, refresh: Int, m
                         if (module == "Finance") {
                             TextButton(onClick = {
                                 paymentAmount = ""; paymentDate = java.time.LocalDate.now().toString()
-                                paymentMethod = "Cash"; paymentReference = ""
+                                paymentMethod = "Cash"; paymentReference = ""; paymentNotes = ""
                                 paymentTarget = record; sidecarError = ""
                             }) { Text("Payment history") }
                             Text("Recorded instalments: " + database.listFinancePayments(record.id).size, color = Muted, fontSize = 12.sp)
@@ -398,6 +399,10 @@ private fun RecordsScreen(database: AppDatabase, module: String, refresh: Int, m
             title = { Text("Payment history") },
             text = {
                 Column(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val paidTotal = payments.fold(java.math.BigDecimal.ZERO) { sum, payment -> sum.add(payment.optString("amount").toBigDecimalOrNull() ?: java.math.BigDecimal.ZERO) }
+                    val entryTotal = target.data.optString("amount").toBigDecimalOrNull() ?: java.math.BigDecimal.ZERO
+                    val remaining = entryTotal.subtract(paidTotal).max(java.math.BigDecimal.ZERO)
+                    Text("Paid: PKR ${paidTotal.toPlainString()}  •  Remaining: PKR ${remaining.toPlainString()}", color = Teal, fontWeight = FontWeight.SemiBold)
                     if (payments.isEmpty()) Text("No individual payments recorded.")
                     payments.forEach { payment ->
                         Text("PKR " + payment.optString("amount") + " · " + payment.optString("paymentDate") + " · " + payment.optString("paymentMethod"))
@@ -408,14 +413,15 @@ private fun RecordsScreen(database: AppDatabase, module: String, refresh: Int, m
                     OutlinedTextField(paymentDate, { paymentDate = it }, label = { Text("Date YYYY-MM-DD") })
                     OutlinedTextField(paymentMethod, { paymentMethod = it }, label = { Text("Method: Cash, Bank transfer, Cheque, Online, Other") })
                     OutlinedTextField(paymentReference, { paymentReference = it }, label = { Text("Reference") })
+                    OutlinedTextField(paymentNotes, { paymentNotes = it }, label = { Text("Notes (optional)") })
                     if (sidecarError.isNotBlank()) Text(sidecarError, color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     try {
-                        database.saveFinancePayment(target.id, paymentAmount, paymentDate, paymentMethod, paymentReference)
-                        sidecarRefresh++; paymentAmount = ""; paymentReference = ""; sidecarError = ""
+                        database.saveFinancePayment(target.id, paymentAmount, paymentDate, paymentMethod, paymentReference, paymentNotes)
+                        sidecarRefresh++; paymentAmount = ""; paymentReference = ""; paymentNotes = ""; sidecarError = ""
                     } catch (e: Exception) { sidecarError = e.message ?: "Check payment details." }
                 }) { Text("Add payment") }
             },
