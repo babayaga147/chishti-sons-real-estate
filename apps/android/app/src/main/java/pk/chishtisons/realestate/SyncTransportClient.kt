@@ -95,7 +95,9 @@ object SyncTransportClient {
                 output.toByteArray().toString(Charsets.UTF_8)
             }.orEmpty()
             if (status !in 200..299) {
-                throw IllegalStateException("Sync service rejected the request ($status).")
+                val detail = runCatching { JSONObject(response).optString("error") }.getOrNull()
+                throw IllegalStateException(detail?.takeIf { it.isNotBlank() }
+                    ?: "Sync service rejected the request ($status).")
             }
             return JSONObject(response).also { result ->
                 require(result.optInt("protocolVersion") == 1) { "Unsupported sync protocol version." }
