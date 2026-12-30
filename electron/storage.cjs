@@ -1063,6 +1063,171 @@ function openDatabase(filePath) {
       if (!result.changes) throw new Error("This property could not be found or is already archived.");
       return { success: true };
     },
+    importLegacyBackup(legacy, options = {}) {
+      const crypto = require("node:crypto");
+      const source = "chishti-legacy-json-v1";
+      const sections = ["contacts", "properties", "deals", "ledger"];
+      if (!legacy || typeof legacy !== "object" || sections.some(key => !Array.isArray(legacy[key]))) {
+        throw new Error("This JSON does not match the supported Chishti legacy backup format.");
+      }
+      for (const key of sections) {
+        const seen = new Set();
+        for (const item of legacy[key]) {
+          if (!item || typeof item !== "object" || Array.isArray(item) || item.id === undefined || item.id === null) {
+            throw new Error("The " + key + " section contains a record without a valid ID.");
+          }
+          const id = String(item.id);
+          if (seen.has(id)) throw new Error("The " + key + " section contains duplicate ID " + id + ".");
+          seen.add(id);
+        }
+      }
+      const contactIds = new Map(legacy.contacts.map(item => [String(item.id), "legacy:contact:" + String(item.id)]));
+      const propertyIds = new Map(legacy.properties.map(item => [String(item.id), "legacy:property:" + String(item.id)]));
+      const dealIds = new Map(legacy.deals.map(item => [String(item.id), "legacy:deal:" + String(item.id)]));
+      for (const item of legacy.properties) {
+        for (const field of ["owner", "tenant"]) {
+          const value = item[field];
+          if (value !== undefined && value !== null && value !== "" && !contactIds.has(String(value))) {
+            throw new Error("Property " + item.id + " references a missing " + field + " contact.");
+          }
+        }
+      }
+      for (const item of legacy.deals) {
+        if (!propertyIds.has(String(item.property)) || !contactIds.has(String(item.client))) {
+          throw new Error("Deal " + item.id + " references a missing property or client.");
+        }
+      }
+      const hash = crypto.createHash("sha256").update(JSON.stringify(legacy)).digest("hex");
+      const previous = db.prepare("SELECT value FROM app_metadata WHERE key='legacy_json_import_sha256'").get()?.value;
+      if (previous === hash) return { alreadyImported: true, imported: { contacts: 0, properties: 0, deals: 0, ledger: 0 }, hash };
+      const now = new Date().toISOString();
+      const dateOrNow = value => {
+        const text = String(value || "").trim();
+        if (/^\\d{4}-\\d{2}-\\d{2}$/.test(text) && !Number.isNaN(Date.parse(text))) return text + "T12:00:00.000Z";
+        return now;
+      };
+      const numeric = value => {
+        if (value === null || value === undefined || value === "") return 0;
+        const n = Number(String(value).replace(/,/g, "").replace(/[^0-9.-]/g, ""));
+        return Number.isFinite(n) && n >= 0 ? n : 0;
+      };
+      const money = value => String(numeric(value));
+      const validMethod = value => ["Cash", "Bank transfer", "Cheque", "Online", "Other"].includes(String(value)) ? String(value) : "Other";
+      const contactType = value => {
+        const type = String(value || "").toLowerCase();
+        if (type === "buyer") return "Buyer";
+        if (type === "seller") return "Seller";
+        if (type === "tenant" || type === "rental" || type === "renter") return "Tenant";
+        if (type === "landlord" || type === "owner") return "Landlord";
+        return "Other";
+      };
+      const propertyCategory = value => {
+        const type = String(value || "").toLowerCase();
+        if (type.includes("plot") || type.includes("land")) return "Plot";
+        if (type.includes("flat") || type.includes("apartment")) return "Apartment";
+        if (type.includes("commercial") || type.includes("shop") || type.includes("office")) return "Commercial";
+        return "House";
+      };
+      const insert = db.prepare("INSERT INTO records(id,record_type,legacy_id,data_json,revision,created_at,updated_at,deleted_at) VALUES(?,?,?,?,1,?,?,NULL)");
+      const result = { contacts: 0, properties: 0, deals: 0, ledger: 0 };
+      const tx = db.transaction(() => {
+        if (options.replaceExisting === true) {
+          db.prepare("DELETE FROM deal_commissions").run();
+          db.prepare("DELETE FROM records").run();
+        }
+        const exists = id => !!db.prepare("SELECT 1 FROM records WHERE id=?").get(id);
+        for (const old of legacy.contacts) {
+          const id = contactIds.get(String(old.id));
+          if (exists(id)) continue;
+          const fullName = String(old.name || "").trim() || "Unnamed legacy contact";
+          const interestedIn = [old.category, old.propType].filter(Boolean).map(String).join(" · ");
+          const notes = [old.notes, old.company ? "Company: " + old.company : "", old.budget !== undefined && old.budget !== "" ? "Budget: " + old.budget : "", old.source ? "Source: " + old.source : ""].filter(Boolean).join("\\n");
+          const data = { fullName, phone: String(old.phone || "").trim(), email: "", clientType: contactType(old.type), interestedIn, location: String(old.location || "").trim(), notes, legacyData: old };
+          insert.run(id, "contact", source + ":contacts:" + old.id, JSON.stringify(data), now, now);
+          result.contacts++;
+        }
+        for (const old of legacy.properties) {
+          const id = propertyIds.get(String(old.id));
+          if (exists(id)) continue;
+          const size = String(old.size || "").trim();
+          const match = size.match(/^([0-9]+(?:\\.[0-9]+)?)\\s*(.*)$/);
+          const area = match ? match[1] : size;
+          const unitText = match?.[2] || "Marla";
+          const areaUnit = /kanal/i.test(unitText) ? "Kanal" : /sq/i.test(unitText) ? "Sq Ft" : "Marla";
+          const statusText = String(old.status || "").toLowerCase();
+          const status = statusText === "sold" ? "Sold" : statusText === "rented" ? "Rented" : statusText === "reserved" ? "Reserved" : "Available";
+          const listingType = status === "Rented" || (numeric(old.rent) > 0 && !numeric(old.price)) ? "For Rent" : "For Sale";
+          const data = {
+            title: String(old.title || "").trim() || "Legacy property " + old.id,
+            category: propertyCategory(old.ptype),
+            listingType,
+            location: String(old.location || "").trim() || "Not specified",
+            area: area || "1",
+            areaUnit,
+            price: money(old.price || old.rent || old.budget || old.soldPrice),
+            status,
+            description: [old.notes, old.ownership ? "Ownership: " + old.ownership : "", old.rentDue ? "Rent due day: " + old.rentDue : "", old.agreementEnd ? "Agreement ends: " + old.agreementEnd : "", old.soldDate ? "Sold date: " + old.soldDate : ""].filter(Boolean).join("\\n"),
+            ownerClientId: old.owner === undefined || old.owner === "" ? "" : contactIds.get(String(old.owner)) || "",
+            tenantClientId: old.tenant === undefined || old.tenant === "" ? "" : contactIds.get(String(old.tenant)) || "",
+            legacyData: old
+          };
+          insert.run(id, "property", source + ":properties:" + old.id, JSON.stringify(data), now, now);
+          result.properties++;
+        }
+        for (const old of legacy.deals) {
+          const id = dealIds.get(String(old.id));
+          if (exists(id)) continue;
+          const dealType = String(old.kind || "").toLowerCase().startsWith("rent") ? "Rental" : "Sale";
+          const amount = numeric(old.value || old.amount);
+          const received = Math.min(amount, numeric(old.received));
+          const complete = amount > 0 && received >= amount;
+          const common = {
+            title: (dealType === "Rental" ? "Rental" : "Sale") + " · " + String(old.date || "Legacy deal"),
+            dealType,
+            propertyId: propertyIds.get(String(old.property)),
+            clientId: contactIds.get(String(old.client)),
+            status: complete ? "Completed" : "Reserved",
+            notes: [old.notes, old.pct !== undefined && old.pct !== "" ? "Legacy commission rate: " + old.pct : "", old.amount ? "Legacy amount: " + old.amount : "", old.received ? "Legacy received: " + old.received : ""].filter(Boolean).join("\\n"),
+            legacyData: old
+          };
+          const data = dealType === "Rental"
+            ? { ...common, monthlyRent: money(amount), securityDeposit: money(amount * Math.max(0, numeric(old.depositMonths))), depositMultiplier: ["1","2","3"].includes(String(old.depositMonths)) ? String(old.depositMonths) : "Custom", rentDurationMonths: "11", tenancyStartDate: String(old.date || ""), tenancyEndDate: "" }
+            : { ...common, agreedPrice: money(amount), advance: money(received), dealDate: String(old.date || ""), expectedDate: String(old.receivedDate || "") };
+          insert.run(id, "deal", source + ":deals:" + old.id, JSON.stringify(data), dateOrNow(old.date), now);
+          result.deals++;
+        }
+        for (const old of legacy.ledger) {
+          const id = "legacy:ledger:" + String(old.id);
+          if (exists(id)) continue;
+          const party = String(old.party || "").trim().toLocaleLowerCase();
+          const matchedContact = legacy.contacts.find(contact => String(contact.name || "").trim().toLocaleLowerCase() === party);
+          const propertyId = old.property === undefined || old.property === "" ? "" : propertyIds.get(String(old.property)) || "";
+          const amount = money(old.amount);
+          const data = {
+            transactionType: String(old.dir || "").toLowerCase() === "income" ? "Income" : "Expense",
+            title: String(old.cat || "Legacy transaction"),
+            category: String(old.cat || "Other"),
+            amount,
+            entryDate: /^\\d{4}-\\d{2}-\\d{2}$/.test(String(old.date || "")) ? String(old.date) : now.slice(0,10),
+            propertyId,
+            clientId: matchedContact ? contactIds.get(String(matchedContact.id)) : "",
+            dealId: "",
+            paymentMethod: validMethod(old.method),
+            reference: "",
+            notes: [old.notes, old.party ? "Party: " + old.party : ""].filter(Boolean).join("\\n"),
+            paidAmount: amount,
+            paymentStatus: "Paid",
+            legacyData: old
+          };
+          insert.run(id, "ledger_entry", source + ":ledger:" + old.id, JSON.stringify(data), dateOrNow(old.date), now);
+          result.ledger++;
+        }
+        db.prepare("INSERT INTO app_metadata(key,value) VALUES('legacy_json_import_sha256',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(hash);
+        db.prepare("INSERT INTO app_metadata(key,value) VALUES('legacy_json_imported_at',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(now);
+      });
+      tx();
+      return { alreadyImported: false, imported: result, hash, replacedExisting: options.replaceExisting === true };
+    },
     getMonthlyReminderMonth() {
       const row = db.prepare("SELECT value FROM app_metadata WHERE key = ?").get("monthly_payment_reminder_month");
       return row?.value || "";
