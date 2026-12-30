@@ -75,12 +75,11 @@ async function restoreDatabaseBackup() {
   } catch (error) {
     try { if (database?.open) database.close(); } catch {}
     if (movedCurrent) {
-      const entries = await fs.readdir(app.getPath("userData"));
-      const oldName = entries.find(name => name.startsWith("chishti-v3.sqlite.pre-restore-"));
-      if (oldName) await fs.rename(path.join(app.getPath("userData"), oldName), activePath);
+      await fs.rm(activePath, { force: true });
+      await fs.copyFile(safetyPath, activePath);
     }
     database = openDatabase(activePath);
-    throw new Error(`Restore was not completed. The previous database was preserved. ${error.message}`);
+    throw new Error(`Restore was not completed. The previous database was recovered from its safety copy. ${error.message}`);
   }
   return { success: true, safetyPath };
 }
