@@ -8,7 +8,7 @@ function CommissionForm({deal,initial,onClose,onSave}) {
  const [form,setForm]=useState(initial||blank(deal));
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const change=(k,v)=>setForm(f=>({...f,[k]:v}));
- const suggested = form.method==="Percentage" && deal.dealType==="Sale" ? (Number(deal.agreedPrice||0)*Number(form.rate||0)/100).toFixed(2).replace(/\\.00$/,"") : form.method==="Fixed" && form.rate ? form.rate : deal.dealType==="Rental" ? (Number(deal.monthlyRent||0)/2).toFixed(2).replace(/\\.00$/,"") : "";\n const addPayer=()=>change("payers",[...form.payers,{role:deal.dealType==="Sale"?"Buyer":"Tenant",amount:suggested}]);
+ const suggested = form.method==="Percentage" && deal.dealType==="Sale" ? (Number(deal.agreedPrice||0)*Number(form.rate||0)/100).toFixed(2).replace(/\\.00$/,"") : form.method==="Fixed" && form.rate ? form.rate : deal.dealType==="Rental" ? (Number(deal.monthlyRent||0)/2).toFixed(2).replace(/\\.00$/,"") : "";\n const addPayer=()=>change("payers",[...form.payers,{role:deal.dealType==="Sale"?"Buyer":"Tenant",amount:form.payers.length===0 || deal.dealType==="Rental" ? suggested : ""}]);
  const addAgent=()=>change("agents",[...form.agents,{name:"",shareAmount:""}]);
  const setRow=(key,i,field,value)=>change(key,form[key].map((r,n)=>n===i?{...r,[field]:value}:r));
  const remove=(key,i)=>change(key,form[key].filter((_,n)=>n!==i));
