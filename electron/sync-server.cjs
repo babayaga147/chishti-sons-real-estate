@@ -84,7 +84,7 @@ class LocalSyncServer {
     const generated = await selfsigned.generate(
       [{ name: "commonName", value: "Chishti Sons Local Sync" }],
       {
-        days: 825,
+        notAfterDate: new Date(Date.now() + 825 * 24 * 60 * 60 * 1000),
         keySize: 2048,
         algorithm: "sha256",
         extensions: [
