@@ -36,3 +36,8 @@ Legacy IndexedDB data must be exported and mapped before importing. Never point 
 
 The current milestone only records changes locally. It does not pair devices or transmit data.
 See [the sync foundation and safety rules](documentation/local-wifi-sync-foundation.md).
+
+
+### Device identity protection
+
+The desktop now stores a local installation marker separately from SQLite backups. When a V3 database backup is restored into an already-initialized installation and its device ID differs from that installation's marker, the app rotates the device identity, revokes inherited peer trust, clears peer cursors, and holds journal events attributed to the original installation. This does not delete business records. Cross-installation restore testing is still required before LAN sync is enabled.
