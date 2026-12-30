@@ -278,6 +278,18 @@ private fun RecordsScreen(database: AppDatabase, module: String, refresh: Int, m
                           onImport: (() -> Unit)?) {
     val records = remember(module, refresh) { database.listRecords(moduleTypes.getValue(module)) }
     var query by remember { mutableStateOf("") }
+    var commissionTarget by remember { mutableStateOf<AppRecord?>(null) }
+    var paymentTarget by remember { mutableStateOf<AppRecord?>(null) }
+    var commissionAmount by remember { mutableStateOf("") }
+    var commissionPayer by remember { mutableStateOf("Buyer") }
+    var coAgentName by remember { mutableStateOf("") }
+    var coAgentShare by remember { mutableStateOf("") }
+    var paymentAmount by remember { mutableStateOf("") }
+    var paymentDate by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var paymentMethod by remember { mutableStateOf("Cash") }
+    var paymentReference by remember { mutableStateOf("") }
+    var sidecarRefresh by remember { mutableIntStateOf(0) }
+    var sidecarError by remember { mutableStateOf("") }
     val filtered = records.filter { record ->
         record.data.toString().contains(query, ignoreCase = true)
     }
@@ -303,6 +315,24 @@ private fun RecordsScreen(database: AppDatabase, module: String, refresh: Int, m
                             TextButton(onClick = { onEdit(record) }) { Text("Edit") }
                             TextButton(onClick = { onArchive(record) }) { Text("Archive", color = Color(0xFFB45309)) }
                         }
+                        if (module == "Deals") {
+                            TextButton(onClick = {
+                                val saved = database.listCommissions().firstOrNull { it.optString("dealId") == record.id }?.optJSONObject("data")
+                                commissionAmount = saved?.optString("commissionAmount").orEmpty()
+                                commissionPayer = saved?.optString("payer")?.takeIf { it.isNotBlank() } ?: "Buyer"
+                                coAgentName = saved?.optString("coAgentName").orEmpty()
+                                coAgentShare = saved?.optString("coAgentShare").orEmpty()
+                                commissionTarget = record; sidecarError = ""
+                            }) { Text("Commission") }
+                        }
+                        if (module == "Finance") {
+                            TextButton(onClick = {
+                                paymentAmount = ""; paymentDate = java.time.LocalDate.now().toString()
+                                paymentMethod = "Cash"; paymentReference = ""
+                                paymentTarget = record; sidecarError = ""
+                            }) { Text("Payment history") }
+                            Text("Recorded instalments: " + database.listFinancePayments(record.id).size, color = Muted, fontSize = 12.sp)
+                        }
                     }
                 }
             }
@@ -311,6 +341,74 @@ private fun RecordsScreen(database: AppDatabase, module: String, refresh: Int, m
                     else "No matching records.", color = Muted, modifier = Modifier.padding(18.dp))
             }
         }
+    }
+
+    commissionTarget?.let { target ->
+        AlertDialog(onDismissRequest = { commissionTarget = null },
+            title = { Text("Deal commission") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(commissionAmount, { commissionAmount = it }, label = { Text("Total commission (PKR)") })
+                    Text("Payer")
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("Buyer", "Seller", "Both").forEach { choice ->
+                            FilterChip(selected = commissionPayer == choice, onClick = { commissionPayer = choice }, label = { Text(choice) })
+                        }
+                    }
+                    OutlinedTextField(coAgentName, { coAgentName = it }, label = { Text("Co-agent name") })
+                    OutlinedTextField(coAgentShare, { coAgentShare = it }, label = { Text("Co-agent share (PKR)") })
+                    if (sidecarError.isNotBlank()) Text(sidecarError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val total = commissionAmount.toBigDecimalOrNull()
+                    val share = coAgentShare.ifBlank { "0" }.toBigDecimalOrNull()
+                    if (total == null || total < java.math.BigDecimal.ZERO || share == null || share < java.math.BigDecimal.ZERO || share > total) {
+                        sidecarError = "Enter valid commission and co-agent amounts."
+                    } else {
+                        database.saveCommission(target.id, JSONObject().apply {
+                            put("commissionAmount", total.toPlainString()); put("payer", commissionPayer)
+                            put("coAgentName", coAgentName); put("coAgentShare", share.toPlainString())
+                            put("agencyRetained", total.subtract(share).toPlainString())
+                        })
+                        commissionTarget = null
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { commissionTarget = null }) { Text("Cancel") } }
+        )
+    }
+
+    paymentTarget?.let { target ->
+        val payments = remember(target.id, sidecarRefresh) { database.listFinancePayments(target.id) }
+        AlertDialog(onDismissRequest = { paymentTarget = null },
+            title = { Text("Payment history") },
+            text = {
+                Column(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (payments.isEmpty()) Text("No individual payments recorded.")
+                    payments.forEach { payment ->
+                        Text("PKR " + payment.optString("amount") + " · " + payment.optString("paymentDate") + " · " + payment.optString("paymentMethod"))
+                        TextButton(onClick = { database.archiveFinancePayment(payment.optString("id")); sidecarRefresh++ }) { Text("Remove payment") }
+                    }
+                    HorizontalDivider()
+                    OutlinedTextField(paymentAmount, { paymentAmount = it }, label = { Text("Amount (PKR)") })
+                    OutlinedTextField(paymentDate, { paymentDate = it }, label = { Text("Date YYYY-MM-DD") })
+                    OutlinedTextField(paymentMethod, { paymentMethod = it }, label = { Text("Method: Cash, Bank transfer, Cheque, Online, Other") })
+                    OutlinedTextField(paymentReference, { paymentReference = it }, label = { Text("Reference") })
+                    if (sidecarError.isNotBlank()) Text(sidecarError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    try {
+                        database.saveFinancePayment(target.id, paymentAmount, paymentDate, paymentMethod, paymentReference)
+                        sidecarRefresh++; paymentAmount = ""; paymentReference = ""; sidecarError = ""
+                    } catch (e: Exception) { sidecarError = e.message ?: "Check payment details." }
+                }) { Text("Add payment") }
+            },
+            dismissButton = { TextButton(onClick = { paymentTarget = null }) { Text("Close") } }
+        )
     }
 }
 
