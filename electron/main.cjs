@@ -121,6 +121,7 @@ app.whenReady().then(() => {
   ipcMain.handle("commission:list", () => database.listDealCommissions());
   ipcMain.handle("commission:save", (_event, input) => database.saveDealCommission(input));
   ipcMain.handle("commission:receipt:add", (_event, input) => database.addCommissionReceipt(input));
+  ipcMain.handle("commission:payout:add", (_event, input) => database.addCommissionPayout(input));
   ipcMain.handle("deals:save", (_event, input) => database.saveDeal(input));
   ipcMain.handle("deals:archive", (_event, id) => database.archiveDeal(id));
   ipcMain.handle("finance:list", () => database.listLedgerEntries());
