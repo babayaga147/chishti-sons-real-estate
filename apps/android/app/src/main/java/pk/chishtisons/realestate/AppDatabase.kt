@@ -219,13 +219,29 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         val db = writableDatabase
         val now = Instant.now().toString()
         val paymentId = id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
-        val payload = JSONObject().apply {
-            put("id", paymentId); put("entryId", entryId); put("amount", amount)
-            put("paymentDate", paymentDate); put("paymentMethod", paymentMethod)
-            put("reference", reference); put("notes", notes); put("createdAt", now)
-        }
+        val db = writableDatabase
+        val now = Instant.now().toString()
+        val paymentId = id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
         db.beginTransaction()
         try {
+            val entryRow = db.rawQuery(
+                "SELECT data_json,revision FROM records WHERE id=? AND record_type='ledger_entry' AND deleted_at IS NULL",
+                arrayOf(entryId)
+            ).use { c -> if (c.moveToFirst()) Pair(JSONObject(c.getString(0)), c.getInt(1)) else null }
+                ?: throw IllegalArgumentException("This finance entry could not be found.")
+            val current = db.rawQuery(
+                "SELECT COALESCE(SUM(CAST(amount AS REAL)),0) FROM finance_payments WHERE ledger_entry_id=? AND deleted_at IS NULL",
+                arrayOf(entryId)
+            ).use { c -> if (c.moveToFirst()) c.getDouble(0) else 0.0 }
+            val total = entryRow.first.optString("amount").toBigDecimalOrNull()
+                ?: throw IllegalArgumentException("The finance entry has an invalid total.")
+            val remaining = total.subtract(java.math.BigDecimal.valueOf(current))
+            require(amount.toBigDecimal() <= remaining) { "This payment is greater than the remaining balance." }
+            val payload = JSONObject().apply {
+                put("id", paymentId); put("entryId", entryId); put("amount", amount)
+                put("paymentDate", paymentDate); put("paymentMethod", paymentMethod)
+                put("reference", reference); put("notes", notes); put("createdAt", now)
+            }
             val values = ContentValues().apply {
                 put("id", paymentId); put("ledger_entry_id", entryId); put("amount", amount)
                 put("payment_date", paymentDate); put("payment_method", paymentMethod)
@@ -234,6 +250,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
             }
             db.insertOrThrow("finance_payments", null, values)
             addJournal(db, paymentId, "finance_payment", "upsert", 1, 0, payload, now)
+            refreshFinancePaidTotals(db, entryId, now, entryRow.second)
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
         return paymentId
@@ -265,8 +282,37 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
             db.execSQL("UPDATE finance_payments SET deleted_at=? WHERE id=?", arrayOf(now, id))
             val payload = JSONObject().apply { put("id", id); put("entryId", entryId); put("deletedAt", now) }
             addJournal(db, id, "finance_payment", "delete", 1, 1, payload, now)
+            val entryRevision = db.rawQuery("SELECT revision FROM records WHERE id=? AND record_type='ledger_entry' AND deleted_at IS NULL", arrayOf(entryId))
+                .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+            if (entryRevision > 0) refreshFinancePaidTotals(db, entryId, now, entryRevision)
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
+    }
+
+    private fun refreshFinancePaidTotals(db: SQLiteDatabase, entryId: String, now: String, currentRevision: Int) {
+        val row = db.rawQuery(
+            "SELECT data_json FROM records WHERE id=? AND record_type='ledger_entry' AND deleted_at IS NULL",
+            arrayOf(entryId)
+        ).use { c -> if (c.moveToFirst()) JSONObject(c.getString(0)) else null } ?: return
+        val paid = db.rawQuery(
+            "SELECT COALESCE(SUM(CAST(amount AS REAL)),0) FROM finance_payments WHERE ledger_entry_id=? AND deleted_at IS NULL",
+            arrayOf(entryId)
+        ).use { c -> if (c.moveToFirst()) c.getDouble(0) else 0.0 }
+        val total = row.optString("amount").toDoubleOrNull() ?: 0.0
+        row.put("paidAmount", java.math.BigDecimal.valueOf(paid).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString())
+        row.put("paymentStatus", when {
+            paid <= 0.000001 -> "Unpaid"
+            paid >= total - 0.000001 -> "Paid"
+            else -> "Partial"
+        })
+        val nextRevision = currentRevision + 1
+        db.execSQL("UPDATE records SET data_json=?,revision=?,updated_at=? WHERE id=?",
+            arrayOf(row.toString(), nextRevision, now, entryId))
+        val payload = JSONObject().apply {
+            put("id", entryId); put("recordType", "ledger_entry"); put("data", row)
+            put("updatedAt", now); put("deletedAt", JSONObject.NULL)
+        }
+        addJournal(db, entryId, "ledger_entry", "upsert", nextRevision, currentRevision, payload, now)
     }
 
     fun saveMediaAsset(
