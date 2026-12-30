@@ -45,7 +45,7 @@ function EntryForm({ initial, properties, clients, deals, onClose, onSave, savin
   </div>;
 }
 
-export default function FinancePage({entries,properties,clients,deals,onSave,onArchive}) {
+export default function FinancePage({entries,properties,clients,deals,onSave,onArchive,onDelete}) {
   const [query,setQuery]=useState("");
   const [filter,setFilter]=useState("All");
   const [showForm,setShowForm]=useState(false);
