@@ -7,6 +7,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,6 +22,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,7 +36,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val database = AppDatabase(applicationContext)
         database.writableDatabase
-        setContent { ChishtiApp(database, ::copyPickedFile) }
+        setContent { ChishtiLaunch(database, ::copyPickedFile) }
     }
 
     private fun copyPickedFile(uri: Uri): Pair<String, String>? {
@@ -63,6 +72,50 @@ private val moduleDescriptions = mapOf(
     "Documents & Media" to "Locally stored photos, videos and documents"
 )
 
+@Composable
+private fun ChishtiLaunch(database: AppDatabase, copyFile: (Uri) -> Pair<String, String>?) {
+    var showIntro by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(2800); showIntro = false }
+    AnimatedContent(targetState = showIntro, label = "launch-intro", transitionSpec = {
+        fadeIn(tween(450)) togetherWith fadeOut(tween(350))
+    }) { isIntro -> if (isIntro) BrickIntroScreen() else ChishtiApp(database, copyFile) }
+}
+
+@Composable
+private fun BrickIntroScreen() {
+    val progress by animateFloatAsState(1f, animationSpec = tween(1900), label = "brick-layers")
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+        Canvas(Modifier.size(190.dp, 160.dp)) {
+            val rows = 6; val cols = 5; val gap = 5.dp.toPx()
+            val bw = (size.width - gap * (cols - 1)) / cols
+            val bh = (size.height - gap * (rows - 1)) / rows
+            for (row in 0 until rows) for (col in 0 until cols) {
+                val n = row * cols + col
+                val reveal = ((progress - n.toFloat() / (rows * cols)) / 0.28f).coerceIn(0f, 1f)
+                if (reveal > 0f) {
+                    val offsetX = if (row % 2 == 0) 0f else bw / 2
+                    drawRoundRect(
+                        color = (if ((row + col) % 3 == 0) Teal else Color(0xFFB66A43)).copy(alpha = reveal),
+                        topLeft = Offset(col * (bw + gap) - offsetX, row * (bh + gap) + (1f - reveal) * 16.dp.toPx()),
+                        size = Size(bw, bh), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+                    )
+                }
+            }
+            drawLine(Navy.copy(alpha = progress), Offset(size.width * .12f, size.height * .30f),
+                Offset(size.width * .50f, size.height * .04f), strokeWidth = 7.dp.toPx())
+            drawLine(Navy.copy(alpha = progress), Offset(size.width * .50f, size.height * .04f),
+                Offset(size.width * .88f, size.height * .30f), strokeWidth = 7.dp.toPx())
+        }
+        Spacer(Modifier.height(26.dp))
+        Text("CHISHTI & SONS", color = Navy, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+        Text("REAL ESTATE MANAGER", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Spacer(Modifier.height(24.dp))
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.width(150.dp), color = Teal)
+        Spacer(Modifier.height(10.dp))
+        Text("Building your workspace…", color = Muted, fontSize = 12.sp)
+    }
+}
 @Composable
 private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, String>?) {
     var selected by remember { mutableStateOf("Dashboard") }
