@@ -1,5 +1,6 @@
 package pk.chishtisons.realestate
 
+import android.app.Activity
 import android.content.ContentValues
 import android.net.Uri
 import android.os.Bundle
@@ -141,7 +142,7 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
             showForm -> showForm = false
             notice.isNotBlank() -> notice = ""
             selected != "Dashboard" -> { selected = "Dashboard"; lastBackAt = 0L }
-            SystemClock.elapsedRealtime() - lastBackAt < 2000L -> finish()
+            SystemClock.elapsedRealtime() - lastBackAt < 2000L -> (context as? Activity)?.finish()
             else -> { lastBackAt = SystemClock.elapsedRealtime(); Toast.makeText(context, "Press back again to exit", Toast.LENGTH_SHORT).show() }
         }
     }
