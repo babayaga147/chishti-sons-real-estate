@@ -79,6 +79,9 @@ class SyncCredentialStore(context: Context) {
 
     fun clear() {
         preferences.edit().clear().commit()
+        runCatching {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(KEY_ALIAS) }
+        }
     }
 
     private fun getOrCreateKey(): SecretKey {
