@@ -175,14 +175,14 @@ class LocalSyncServer {
 
   rejectPairing(requestId) {
     const request = this.pending.get(String(requestId));
-    if (!request || request.status !== "pending") throw new Error("This pairing request is no longer pending.");
+    if (!request || request.status !== "pending" || Date.now() - request.createdAt > 5 * 60 * 1000) throw new Error("This pairing request is no longer pending.");
     request.status = "rejected";
     return { approved: false };
   }
 
   async approvePairing(requestId) {
     const request = this.pending.get(String(requestId));
-    if (!request || request.status !== "pending") throw new Error("This pairing request is no longer pending.");
+    if (!request || request.status !== "pending" || Date.now() - request.createdAt > 5 * 60 * 1000) throw new Error("This pairing request is no longer pending.");
     const token = crypto.randomBytes(32).toString("base64url");
     const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
     const peer = {
