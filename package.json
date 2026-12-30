@@ -25,7 +25,7 @@
     "electron": "^33.2.1",
     "vite": "^6.0.5",
     "wait-on": "^8.0.1",
-    "electron-builder": "26.0.12"
+    "electron-builder": "26.18.1"
   },
   "build": {
     "appId": "pk.chishtisons.realestate",
