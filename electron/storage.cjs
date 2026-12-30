@@ -74,11 +74,67 @@ function openDatabase(filePath) {
     );
   `);
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS sync_devices (
+      device_id TEXT PRIMARY KEY,
+      device_name TEXT NOT NULL,
+      platform TEXT NOT NULL,
+      first_seen_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL,
+      trusted INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS sync_peer_state (
+      peer_device_id TEXT PRIMARY KEY REFERENCES sync_devices(device_id) ON DELETE CASCADE,
+      last_received_change_id TEXT,
+      last_sync_at TEXT,
+      last_error TEXT
+    );
+    CREATE TABLE IF NOT EXISTS sync_conflicts (
+      conflict_id TEXT PRIMARY KEY,
+      record_id TEXT NOT NULL,
+      record_type TEXT NOT NULL,
+      local_payload_json TEXT NOT NULL,
+      remote_payload_json TEXT NOT NULL,
+      detected_at TEXT NOT NULL,
+      resolution TEXT,
+      resolved_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_sync_changes_created ON sync_changes(created_at);
+    CREATE INDEX IF NOT EXISTS idx_sync_conflicts_open ON sync_conflicts(resolved_at);
+    CREATE TRIGGER IF NOT EXISTS records_sync_insert AFTER INSERT ON records
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
+      VALUES (lower(hex(randomblob(16))),NEW.id,'upsert',NEW.revision,
+        json_object('id',NEW.id,'recordType',NEW.record_type,'data',json(NEW.data_json),'createdAt',NEW.created_at,'updatedAt',NEW.updated_at,'deletedAt',NEW.deleted_at),NEW.updated_at);
+    END;
+    CREATE TRIGGER IF NOT EXISTS records_sync_update AFTER UPDATE ON records
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
+      VALUES (lower(hex(randomblob(16))),NEW.id,CASE WHEN NEW.deleted_at IS NULL THEN 'upsert' ELSE 'delete' END,NEW.revision,
+        json_object('id',NEW.id,'recordType',NEW.record_type,'data',json(NEW.data_json),'createdAt',NEW.created_at,'updatedAt',NEW.updated_at,'deletedAt',NEW.deleted_at),NEW.updated_at);
+    END;
+    CREATE TRIGGER IF NOT EXISTS records_sync_delete AFTER DELETE ON records
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
+      VALUES (lower(hex(randomblob(16))),OLD.id,'delete',OLD.revision,
+        json_object('id',OLD.id,'recordType',OLD.record_type,'data',json(OLD.data_json),'createdAt',OLD.created_at,'updatedAt',OLD.updated_at,'deletedAt',strftime('%Y-%m-%dT%H:%M:%fZ','now')),strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+    END;
+  `);
+
   const now = new Date().toISOString();
   db.prepare("INSERT OR IGNORE INTO app_metadata(key, value) VALUES (?, ?)")
     .run("schema_version", "1");
   db.prepare("INSERT OR IGNORE INTO app_metadata(key, value) VALUES (?, ?)")
     .run("created_at", now);
+  db.prepare("INSERT OR IGNORE INTO app_metadata(key,value) VALUES (?,?)").run("sync_device_id", randomUUID());
+  const deviceId = db.prepare("SELECT value FROM app_metadata WHERE key='sync_device_id'").get().value;
+  const deviceName = require("node:os").hostname();
+  const platform = process.platform;
+  db.prepare(`INSERT OR IGNORE INTO sync_devices(device_id,device_name,platform,first_seen_at,last_seen_at,trusted)
+    VALUES (?,?,?,?,?,1)`).run(deviceId,deviceName,platform,now,now);
 
   // Preserve existing cumulative payments as one-time opening-history records.
   const legacyPaidEntries = db.prepare(`
@@ -125,6 +181,20 @@ function openDatabase(filePath) {
   `);
 
   return {
+    getSyncDeviceInfo() {
+      const row = db.prepare("SELECT device_id AS deviceId FROM sync_devices WHERE trusted=1 ORDER BY first_seen_at LIMIT 1").get();
+      return { deviceId: row?.deviceId || "", deviceName: require("node:os").hostname(), platform: process.platform };
+    },
+    getSyncStatus() {
+      const pending = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL").get().total;
+      const conflicts = db.prepare("SELECT COUNT(*) AS total FROM sync_conflicts WHERE resolved_at IS NULL").get().total;
+      const peers = db.prepare("SELECT COUNT(*) AS total FROM sync_devices WHERE device_id <> (SELECT value FROM app_metadata WHERE key='sync_device_id') AND trusted=1").get().total;
+      return { pendingChanges: pending, openConflicts: conflicts, pairedDevices: peers, transport: "not_started" };
+    },
+    listPendingSyncChanges(limit = 200) {
+      const safeLimit = Math.max(1,Math.min(1000,Number(limit)||200));
+      return db.prepare("SELECT change_id AS changeId,record_id AS recordId,operation,revision,payload_json AS payloadJson,created_at AS createdAt FROM sync_changes WHERE synced_at IS NULL ORDER BY created_at,change_id LIMIT ?").all(safeLimit).map(row=>({...row,payload:JSON.parse(row.payloadJson)}));
+    },
     summary() {
       const rows = db.prepare(`
         SELECT record_type, COUNT(*) AS total
