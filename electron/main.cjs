@@ -112,6 +112,7 @@ async function restoreDatabaseBackup() {
     checkDb.close();
   }
 
+  await syncServer?.stop();
   const activePath = databasePath();
   const safetyPath = path.join(app.getPath("userData"), `chishti-v3-before-restore-${stamp()}.sqlite`);
   const stagedPath = path.join(app.getPath("userData"), `chishti-v3-restore-staged-${stamp()}.sqlite`);
@@ -125,6 +126,7 @@ async function restoreDatabaseBackup() {
     movedCurrent = true;
     await fs.rename(stagedPath, activePath);
     database = openDatabase(activePath);
+    if (syncServer) syncServer.database = database;
     await ensureLocalInstallIdentity();
   } catch (error) {
     try { if (database?.open) database.close(); } catch {}
@@ -133,6 +135,7 @@ async function restoreDatabaseBackup() {
       await fs.copyFile(safetyPath, activePath);
     }
     database = openDatabase(activePath);
+    if (syncServer) syncServer.database = database;
     await ensureLocalInstallIdentity();
     throw new Error(`Restore was not completed. The previous database was recovered from its safety copy. ${error.message}`);
   }
@@ -231,5 +234,14 @@ app.whenReady().then(async () => {
   setInterval(checkMonthlyPaymentReminder, 60 * 1000);
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-app.on("before-quit", () => { syncServer?.stop().catch(() => {}); database?.close(); });
+let shutdownStarted = false;
+app.on("before-quit", event => {
+  if (shutdownStarted) return;
+  shutdownStarted = true;
+  event.preventDefault();
+  syncServer?.stop().catch(() => {}).finally(() => {
+    database?.close();
+    app.quit();
+  });
+});
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
