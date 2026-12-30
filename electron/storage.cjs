@@ -1103,7 +1103,7 @@ function openDatabase(filePath) {
       const now = new Date().toISOString();
       const dateOrNow = value => {
         const text = String(value || "").trim();
-        if (/^\\d{4}-\\d{2}-\\d{2}$/.test(text) && !Number.isNaN(Date.parse(text))) return text + "T12:00:00.000Z";
+        if (/^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text))) return text + "T12:00:00.000Z";
         return now;
       };
       const numeric = value => {
@@ -1141,7 +1141,7 @@ function openDatabase(filePath) {
           if (exists(id)) continue;
           const fullName = String(old.name || "").trim() || "Unnamed legacy contact";
           const interestedIn = [old.category, old.propType].filter(Boolean).map(String).join(" · ");
-          const notes = [old.notes, old.company ? "Company: " + old.company : "", old.budget !== undefined && old.budget !== "" ? "Budget: " + old.budget : "", old.source ? "Source: " + old.source : ""].filter(Boolean).join("\\n");
+          const notes = [old.notes, old.company ? "Company: " + old.company : "", old.budget !== undefined && old.budget !== "" ? "Budget: " + old.budget : "", old.source ? "Source: " + old.source : ""].filter(Boolean).join("\n");
           const data = { fullName, phone: String(old.phone || "").trim(), email: "", clientType: contactType(old.type), interestedIn, location: String(old.location || "").trim(), notes, legacyData: old };
           insert.run(id, "contact", source + ":contacts:" + old.id, JSON.stringify(data), now, now);
           result.contacts++;
@@ -1150,7 +1150,7 @@ function openDatabase(filePath) {
           const id = propertyIds.get(String(old.id));
           if (exists(id)) continue;
           const size = String(old.size || "").trim();
-          const match = size.match(/^([0-9]+(?:\\.[0-9]+)?)\\s*(.*)$/);
+          const match = size.match(/^([0-9]+(?:\.[0-9]+)?)\s*(.*)$/);
           const area = match ? match[1] : size;
           const unitText = match?.[2] || "Marla";
           const areaUnit = /kanal/i.test(unitText) ? "Kanal" : /sq/i.test(unitText) ? "Sq Ft" : "Marla";
@@ -1166,7 +1166,7 @@ function openDatabase(filePath) {
             areaUnit,
             price: money(old.price || old.rent || old.budget || old.soldPrice),
             status,
-            description: [old.notes, old.ownership ? "Ownership: " + old.ownership : "", old.rentDue ? "Rent due day: " + old.rentDue : "", old.agreementEnd ? "Agreement ends: " + old.agreementEnd : "", old.soldDate ? "Sold date: " + old.soldDate : ""].filter(Boolean).join("\\n"),
+            description: [old.notes, old.ownership ? "Ownership: " + old.ownership : "", old.rentDue ? "Rent due day: " + old.rentDue : "", old.agreementEnd ? "Agreement ends: " + old.agreementEnd : "", old.soldDate ? "Sold date: " + old.soldDate : ""].filter(Boolean).join("\n"),
             ownerClientId: old.owner === undefined || old.owner === "" ? "" : contactIds.get(String(old.owner)) || "",
             tenantClientId: old.tenant === undefined || old.tenant === "" ? "" : contactIds.get(String(old.tenant)) || "",
             legacyData: old
@@ -1187,7 +1187,7 @@ function openDatabase(filePath) {
             propertyId: propertyIds.get(String(old.property)),
             clientId: contactIds.get(String(old.client)),
             status: complete ? "Completed" : "Reserved",
-            notes: [old.notes, old.pct !== undefined && old.pct !== "" ? "Legacy commission rate: " + old.pct : "", old.amount ? "Legacy amount: " + old.amount : "", old.received ? "Legacy received: " + old.received : ""].filter(Boolean).join("\\n"),
+            notes: [old.notes, old.pct !== undefined && old.pct !== "" ? "Legacy commission rate: " + old.pct : "", old.amount ? "Legacy amount: " + old.amount : "", old.received ? "Legacy received: " + old.received : ""].filter(Boolean).join("\n"),
             legacyData: old
           };
           const data = dealType === "Rental"
@@ -1208,13 +1208,13 @@ function openDatabase(filePath) {
             title: String(old.cat || "Legacy transaction"),
             category: String(old.cat || "Other"),
             amount,
-            entryDate: /^\\d{4}-\\d{2}-\\d{2}$/.test(String(old.date || "")) ? String(old.date) : now.slice(0,10),
+            entryDate: /^\d{4}-\d{2}-\d{2}$/.test(String(old.date || "")) ? String(old.date) : now.slice(0,10),
             propertyId,
             clientId: matchedContact ? contactIds.get(String(matchedContact.id)) : "",
             dealId: "",
             paymentMethod: validMethod(old.method),
             reference: "",
-            notes: [old.notes, old.party ? "Party: " + old.party : ""].filter(Boolean).join("\\n"),
+            notes: [old.notes, old.party ? "Party: " + old.party : ""].filter(Boolean).join("\n"),
             paidAmount: amount,
             paymentStatus: "Paid",
             legacyData: old
