@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -130,6 +131,7 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
     var editing by remember { mutableStateOf<AppRecord?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+    val context = LocalContext.current
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val saved = copyFile(uri)
@@ -145,7 +147,7 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
                     fileName = saved.second,
                     storedName = mediaFile.name,
                     localPath = saved.first,
-                    mimeType = contentResolver.getType(uri) ?: "application/octet-stream",
+                    mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream",
                     fileSize = mediaFile.length(),
                     category = saved.second.substringAfterLast('.', "file").lowercase(),
                     description = "Imported on this device"
