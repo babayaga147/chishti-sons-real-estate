@@ -140,6 +140,16 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
                     put("notes", "Imported on this device")
                 }
                 database.saveRecord("media_asset", null, json)
+                val mediaFile = File(saved.first)
+                database.saveMediaAsset(
+                    fileName = saved.second,
+                    storedName = mediaFile.name,
+                    localPath = saved.first,
+                    mimeType = contentResolver.getType(uri) ?: "application/octet-stream",
+                    fileSize = mediaFile.length(),
+                    category = saved.second.substringAfterLast('.', "file").lowercase(),
+                    description = "Imported on this device"
+                )
                 refresh++
                 notice = "File copied into app storage."
             } else notice = "Could not import this file."
