@@ -45,7 +45,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         db.execSQL("CREATE TABLE app_metadata (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
         db.execSQL("CREATE INDEX idx_records_type_updated ON records(record_type, updated_at)")
         db.execSQL("CREATE INDEX idx_sync_changes_pending ON sync_changes(acknowledged_at, created_at)")
-        db.execSQL("INSERT INTO app_metadata(key,value) VALUES('schema_version','2')")
+        db.execSQL("INSERT INTO app_metadata(key,value) VALUES('schema_version','3')")
         db.execSQL("INSERT INTO app_metadata(key,value) VALUES('device_id','${UUID.randomUUID()}')")
         createExtendedSyncTables(db)
     }
