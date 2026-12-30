@@ -155,6 +155,24 @@ app.whenReady().then(async () => {
   ipcMain.handle("sync:transport:stop", () => syncServer.stop());
   ipcMain.handle("backup:create", () => createDatabaseBackup());
   ipcMain.handle("backup:restore", () => restoreDatabaseBackup());
+  ipcMain.handle("backup:import-legacy-json", async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: "Select your previous app JSON backup",
+      properties: ["openFile"],
+      filters: [{ name: "JSON backup", extensions: ["json"] }]
+    });
+    if (canceled || !filePaths?.[0]) return { canceled: true };
+    const sourcePath = filePaths[0];
+    const stat = await fs.stat(sourcePath);
+    if (!stat.isFile() || stat.size > 25 * 1024 * 1024) throw new Error("Choose a JSON backup smaller than 25 MB.");
+    const legacy = JSON.parse(await fs.readFile(sourcePath, "utf8"));
+    const safetyPath = path.join(app.getPath("userData"), `chishti-v3-before-legacy-import-${stamp()}.sqlite`);
+    await database.checkpoint();
+    await database.backup(safetyPath);
+    const result = database.importLegacyBackup(legacy, { replaceExisting: true });
+    await database.checkpoint();
+    return { ...result, safetyPath };
+  });
   ipcMain.handle("settings:app-info:get", () => ({ appVersion: app.getVersion(), deviceName: require("node:os").hostname(), platform: process.platform, database: "Connected", dataMode: "Local-only", databasePath: databasePath() }));
   ipcMain.handle("settings:business-profile:get", () => database.getBusinessProfile());
   ipcMain.handle("settings:business-profile:save", (_event, input) => database.saveBusinessProfile(input));
