@@ -5,6 +5,9 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
+import android.widget.Toast
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -131,7 +134,17 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
     var editing by remember { mutableStateOf<AppRecord?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+    var lastBackAt by remember { mutableLongStateOf(0L) }
     val context = LocalContext.current
+    BackHandler {
+        when {
+            showForm -> showForm = false
+            notice.isNotBlank() -> notice = ""
+            selected != "Dashboard" -> { selected = "Dashboard"; lastBackAt = 0L }
+            SystemClock.elapsedRealtime() - lastBackAt < 2000L -> finish()
+            else -> { lastBackAt = SystemClock.elapsedRealtime(); Toast.makeText(context, "Press back again to exit", Toast.LENGTH_SHORT).show() }
+        }
+    }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val saved = copyFile(uri)
@@ -162,9 +175,7 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
         Scaffold(
             topBar = {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Text("CHISHTI & SONS", color = Teal, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Text(if (selected == "Dashboard") "Real Estate Manager" else selected,
-                        color = Navy, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("Chishti and sons Real Estate and Construction", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     if (selected != "Dashboard") TextButton(onClick = { selected = "Dashboard" }) { Text("← Dashboard") }
                 }
             },
@@ -224,8 +235,6 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
 
 @Composable
 private fun DashboardScreen(database: AppDatabase, refresh: Int, modifier: Modifier, onOpen: (String) -> Unit) {
-    var smoothMotion by remember { mutableStateOf(true) }
-    var compactCards by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
@@ -240,31 +249,53 @@ private fun DashboardScreen(database: AppDatabase, refresh: Int, modifier: Modif
                 }
             }
             item {
-                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                                Text("Smooth motion", color = Navy, fontWeight = FontWeight.SemiBold)
-                                Text("Animated interface feedback", color = Muted, fontSize = 11.sp)
+                val contacts = database.listRecords("contact")
+                val properties = database.listRecords("property")
+                val deals = database.listRecords("deal")
+                val finance = database.listRecords("ledger_entry")
+                val monthPrefix = java.time.LocalDate.now().toString().substring(0, 7)
+                fun amount(json: JSONObject, key: String): Double = json.optString(key).replace(",", "").toDoubleOrNull() ?: 0.0
+                fun money(value: Double) = "Rs " + "%,.0f".format(java.util.Locale.US, value)
+                val rentedProperties = properties.filter { it.data.optString("status").equals("Rented", true) }
+                val activeRentDeals = deals.filter { it.data.optString("dealType").equals("Rental", true) && !it.data.optString("status").equals("Cancelled", true) }
+                val rentedCount = maxOf(rentedProperties.size, activeRentDeals.size)
+                val monthlyRent = rentedProperties.sumOf { amount(it.data, "monthlyRent") } + activeRentDeals.sumOf { amount(it.data, "monthlyRent") }
+                val earned = deals.sumOf { amount(it.data, "commission") } + database.listCommissions().sumOf { amount(it.optJSONObject("data") ?: JSONObject(), "totalCommission") }
+                val received = finance.filter { it.data.optString("entryType") == "Commission received" }.sumOf { amount(it.data, "paidAmount").let { v -> if (v > 0) v else amount(it.data, "amount") } }
+                val pending = (earned - received).coerceAtLeast(0.0)
+                val incomeMonth = finance.filter { it.data.optString("entryType") in listOf("Income", "Commission received") && (it.data.optString("paymentDate").startsWith(monthPrefix) || it.data.optString("dueDate").startsWith(monthPrefix)) }.sumOf { amount(it.data, "paidAmount").let { v -> if (v > 0) v else amount(it.data, "amount") } }
+                val expenseMonth = finance.filter { it.data.optString("entryType") == "Expense" && (it.data.optString("paymentDate").startsWith(monthPrefix) || it.data.optString("dueDate").startsWith(monthPrefix)) }.sumOf { amount(it.data, "paidAmount").let { v -> if (v > 0) v else amount(it.data, "amount") } }
+                val stats = listOf(
+                    "Contacts" to contacts.size.toString(), "Properties" to properties.size.toString(),
+                    "Rented out" to rentedCount.toString(), "Rent we collect / month" to money(monthlyRent),
+                    "Rent still due this month" to "Rs 0*", "Commission earned (total)" to money(earned),
+                    "Commission received" to money(received), "Commission pending" to money(pending),
+                    "Income this month" to money(incomeMonth), "Expenses this month" to money(expenseMonth),
+                    "Net this month" to money(incomeMonth - expenseMonth)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("BUSINESS OVERVIEW", color = Navy, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    stats.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            pair.forEach { (label, value) ->
+                                Card(modifier = Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                    Column(Modifier.padding(13.dp)) {
+                                        Text(label, color = Muted, fontSize = 11.sp)
+                                        Text(value, color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
-                            Switch(checked = smoothMotion, onCheckedChange = { smoothMotion = it })
-                        }
-                        HorizontalDivider(color = Color(0xFFE8EDF2))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                                Text("Compact cards", color = Navy, fontWeight = FontWeight.SemiBold)
-                                Text("Adjust dashboard spacing", color = Muted, fontSize = 11.sp)
-                            }
-                            Switch(checked = compactCards, onCheckedChange = { compactCards = it })
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
+                    Text("*Rent due is zero until rent collection tracking is implemented.", color = Muted, fontSize = 10.sp)
                 }
             }
             item { Text("WORKSPACE MODULES", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             items(moduleTypes.keys.toList()) { module ->
                 Card(onClick = { onOpen(module) }, modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Row((if (smoothMotion) Modifier.animateContentSize() else Modifier).padding(if (compactCards) 11.dp else 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(Modifier.animateContentSize().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text(module, color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             Text(moduleDescriptions[module] ?: "", color = Muted, fontSize = 12.sp)
