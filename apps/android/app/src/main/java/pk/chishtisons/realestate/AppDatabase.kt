@@ -547,7 +547,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         readableDatabase.rawQuery("""SELECT c.change_id,c.record_id,c.operation,c.revision,c.payload_json,c.created_at,
             c.source_device_id,c.entity_type,c.base_revision,c.journal_version
             FROM sync_changes c LEFT JOIN sync_peer_ack a ON a.change_id=c.change_id AND a.peer_device_id=?
-            WHERE a.change_id IS NULL AND c.journal_version=2 AND c.source_device_id=?
+            WHERE a.change_id IS NULL AND c.journal_version=2 AND c.entity_type IN ('contact','property','deal','ledger_entry','meeting') AND c.source_device_id=?
             ORDER BY c.created_at,c.change_id LIMIT ?""",
             arrayOf(peerId,getSyncDeviceId(),limit.toString())).use { c ->
             while (c.moveToNext()) result.put(JSONObject().apply {
