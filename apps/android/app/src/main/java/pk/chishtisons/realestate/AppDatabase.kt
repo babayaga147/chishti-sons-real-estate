@@ -139,6 +139,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         require(recordId.isNotBlank() && operation in listOf("upsert","delete") && revision > 0 && baseRevision >= 0)
         require(change.optInt("journalVersion") == 2)
         require(payload.optString("id") == recordId && payload.optString("recordType") == entity)
+        require(payload.optJSONObject("data") != null) { "Record data is required, including for tombstones." }
         val trusted = readableDatabase.rawQuery("SELECT trusted FROM sync_devices WHERE device_id=?", arrayOf(sourceId)).use { c -> c.moveToFirst() && c.getInt(0) == 1 }
         require(trusted) { "The sending device is not paired with this installation." }
         val db = writableDatabase
@@ -169,7 +170,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
                 db.setTransactionSuccessful()
                 return "conflict"
             }
-            val data = payload.optJSONObject("data") ?: JSONObject()
+            val data = payload.getJSONObject("data")
             val createdAt = payload.optString("createdAt", now)
             val updatedAt = payload.optString("updatedAt", now)
             val deletedAt = if (operation == "delete") payload.optString("deletedAt", now) else null
