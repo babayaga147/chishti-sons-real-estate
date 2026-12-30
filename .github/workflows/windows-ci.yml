@@ -34,6 +34,7 @@ jobs:
           node --check electron/main.cjs
           node --check electron/preload.cjs
           node --check electron/storage.cjs
+          node --check electron/sync-server.cjs
       - name: Run sync storage integration tests
         run: npm run test:sync
       - name: Build React production bundle
