@@ -244,6 +244,22 @@ function openDatabase(filePath) {
       const peers = db.prepare("SELECT COUNT(*) AS total FROM sync_devices WHERE device_id <> (SELECT value FROM app_metadata WHERE key='sync_device_id') AND trusted=1").get().total;
       return { pendingChanges: pending, openConflicts: conflicts, pairedDevices: peers, transport: "not_started" };
     },
+    listSyncActivity(limit = 12) {
+      const safeLimit = Math.max(1, Math.min(30, Number(limit) || 12));
+      return db.prepare(`
+        SELECT change_id AS changeId, operation, created_at AS createdAt,
+          CASE
+            WHEN json_extract(payload_json,'$.recordType') IS NOT NULL THEN json_extract(payload_json,'$.recordType')
+            WHEN json_extract(payload_json,'$.dealId') IS NOT NULL THEN 'commission'
+            WHEN json_extract(payload_json,'$.entryId') IS NOT NULL THEN 'finance payment'
+            WHEN json_extract(payload_json,'$.fileName') IS NOT NULL THEN 'media'
+            ELSE 'record'
+          END AS entityType
+        FROM sync_changes
+        ORDER BY created_at DESC, change_id DESC
+        LIMIT ?
+      `).all(safeLimit);
+    },
     listPendingSyncChanges(limit = 200) {
       const safeLimit = Math.max(1,Math.min(1000,Number(limit)||200));
       return db.prepare("SELECT change_id AS changeId,record_id AS recordId,operation,revision,payload_json AS payloadJson,created_at AS createdAt FROM sync_changes WHERE synced_at IS NULL ORDER BY created_at,change_id LIMIT ?").all(safeLimit).map(row=>({...row,payload:JSON.parse(row.payloadJson)}));
