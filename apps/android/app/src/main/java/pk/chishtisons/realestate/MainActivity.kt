@@ -205,6 +205,8 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
                 }) { screen ->
                 if (screen == "Dashboard") {
                     DashboardScreen(database, refresh, Modifier.padding(padding)) { selected = it }
+                } else if (screen == "Device Sync") {
+                    DeviceSyncScreen(database, Modifier.padding(padding))
                 } else if (screen == "Documents & Media") {
                     RecordsScreen(database, screen, refresh, Modifier.padding(padding),
                         onEdit = { editing = it; showForm = true },
@@ -307,9 +309,15 @@ private fun DashboardScreen(database: AppDatabase, refresh: Int, modifier: Modif
                 }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Text("Data remains on this phone. Pairing and transfer will be enabled only after secure Wi-Fi sync is implemented.",
-                        Modifier.padding(16.dp), color = Muted, fontSize = 13.sp)
+                Card(onClick = { onOpen("Device Sync") }, modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Navy), shape = RoundedCornerShape(15.dp)) {
+                    Column(Modifier.padding(18.dp)) {
+                        Text("DEVICE SYNCHRONISATION", color = Color(0xFFB9D8D8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Pair with your Windows PC", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("Secure local Wi-Fi connection · Pending changes: ${database.pendingChangeCount()}",
+                            color = Color(0xFFD5DFE8), fontSize = 12.sp)
+                    }
                 }
             }
         }
