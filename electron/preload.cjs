@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("chishti", {
   listDealCommissions: () => ipcRenderer.invoke("commission:list"),
   saveDealCommission: input => ipcRenderer.invoke("commission:save", input),
   addCommissionReceipt: input => ipcRenderer.invoke("commission:receipt:add", input),
+  addCommissionPayout: input => ipcRenderer.invoke("commission:payout:add", input),
   saveDeal: deal => ipcRenderer.invoke("deals:save", deal),
   archiveDeal: id => ipcRenderer.invoke("deals:archive", id),
   listFinanceEntries: () => ipcRenderer.invoke("finance:list"),
