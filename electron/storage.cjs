@@ -294,9 +294,9 @@ function openDatabase(filePath) {
       const paymentMethod = String(input.paymentMethod || "Cash");
       const reference = String(input.reference || "").trim();
       const notes = String(input.notes || "").trim();
-      if (!/^\\d+(?:\\.\\d{1,2})?$/.test(amount) || !Number.isFinite(Number(amount)) || Number(amount) <= 0)
+      if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || !Number.isFinite(Number(amount)) || Number(amount) <= 0)
         throw new Error("Enter a payment amount greater than zero, using up to two decimal places.");
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate)))
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate)))
         throw new Error("Choose a valid payment date.");
       if (!["Cash", "Bank transfer", "Cheque", "Online", "Other"].includes(paymentMethod))
         throw new Error("Choose a valid payment method.");
@@ -316,7 +316,7 @@ function openDatabase(filePath) {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `).run(id, entryId, amount, paymentDate, paymentMethod, reference, notes, now);
         const paid = current + Number(amount);
-        entry.paidAmount = paid.toFixed(2).replace(/\\.00$/, "");
+        entry.paidAmount = paid.toFixed(2).replace(/\.00$/, "");
         entry.paymentStatus = paid <= 0 ? "Unpaid" : paid >= Number(entry.amount) - 0.000001 ? "Paid" : "Partial";
         db.prepare("UPDATE records SET data_json = ?, revision = revision + 1, updated_at = ? WHERE id = ?")
           .run(JSON.stringify(entry), now, entryId);
@@ -347,7 +347,7 @@ function openDatabase(filePath) {
       if (input.id) {
         const history = db.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(CAST(amount AS REAL)), 0) AS total FROM finance_payments WHERE ledger_entry_id = ?").get(String(input.id));
         if (history.count > 0) {
-          entry.paidAmount = String(Number(history.total).toFixed(2).replace(/\\.00$/, ""));
+          entry.paidAmount = String(Number(history.total).toFixed(2).replace(/\.00$/, ""));
           entry.paymentStatus = history.total <= 0 ? "Unpaid" : history.total >= Number(entry.amount) ? "Paid" : "Partial";
         }
       }
