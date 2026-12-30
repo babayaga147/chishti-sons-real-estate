@@ -712,7 +712,7 @@ function openDatabase(filePath) {
       agent.receivedAmount = (paid + Number(amount)).toFixed(2).replace(/\.00$/, "");
       agent.payouts = [...(agent.payouts || []), payout];
       const now = new Date().toISOString();
-      db.prepare("UPDATE deal_commissions SET data_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(record), now, commissionId);
+      db.prepare("UPDATE deal_commissions SET data_json = ?, updated_at = ?, revision = revision + 1 WHERE id = ?").run(JSON.stringify(record), now, commissionId);
       return { ...payout, receivedAmount: agent.receivedAmount };
     },
     listLedgerEntries() {
