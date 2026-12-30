@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("chishti", {
   getStatus: () => ipcRenderer.invoke("app:status"),
+  getBusinessProfile: () => ipcRenderer.invoke("settings:business-profile:get"),
+  saveBusinessProfile: (profile) => ipcRenderer.invoke("settings:business-profile:save", profile),
   getDashboardSummary: () => ipcRenderer.invoke("dashboard:summary"),
   listProperties: () => ipcRenderer.invoke("properties:list"),
   saveProperty: (property) => ipcRenderer.invoke("properties:save", property),
