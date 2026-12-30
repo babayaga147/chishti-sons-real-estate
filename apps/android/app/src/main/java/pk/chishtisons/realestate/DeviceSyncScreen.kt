@@ -91,7 +91,7 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
                                 }
                                 val requestId = request.getString("requestId")
                                 var outcome: JSONObject? = null
-                                repeat(60) {
+                                for (attempt in 0 until 60) {
                                     delay(2000)
                                     val status = withContext(Dispatchers.IO) {
                                         SyncTransportClient.post(host, selectedPort, fingerprint, null,
@@ -102,7 +102,7 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
                                     }
                                     if (status.optString("status") != "pending") {
                                         outcome = status
-                                        return@repeat
+                                        break
                                     }
                                 }
                                 val finalStatus = outcome
