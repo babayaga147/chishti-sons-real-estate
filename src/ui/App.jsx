@@ -268,11 +268,34 @@ export default function App() {
     catch (error) { setPageError(error.message || "The deal could not be archived."); }
   };
 
+  const today = new Date();
+  const todayKey = [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
+  const monthKey = todayKey.slice(0,7);
+  const activeProperties = properties.filter(p => !["Sold","Rented"].includes(p.status));
+  const completedDeals = deals.filter(d => ["Completed","Closed","Sold","Rented"].includes(String(d.status||"").toLowerCase()));
+  const pendingDeals = deals.filter(d => !["Completed","Closed","Sold","Rented","Cancelled"].includes(String(d.status||"").toLowerCase()));
+  const commissionTotals = commissionRecords.reduce((acc,r) => {
+    const payers = Array.isArray(r.payers) ? r.payers : [];
+    const agents = Array.isArray(r.agents) ? r.agents : [];
+    acc.agreed += payers.reduce((n,p)=>n+Number(p.amount||0),0);
+    acc.received += payers.reduce((n,p)=>n+Number(p.receivedAmount||0),0);
+    acc.agentShare += agents.reduce((n,x)=>n+Number(x.shareAmount||0),0);
+    acc.agentPaid += agents.reduce((n,x)=>n+Number(x.receivedAmount||0),0);
+    return acc;
+  },{agreed:0,received:0,agentShare:0,agentPaid:0});
+  const agencyRetained = Math.max(0,commissionTotals.agreed-commissionTotals.agentShare);
+  const agencyReceived = Math.max(0,commissionTotals.received-commissionTotals.agentPaid);
+  const monthFinance = financeEntries.filter(e=>String(e.entryDate||"").slice(0,7)===monthKey);
+  const monthIncome = monthFinance.filter(e=>e.transactionType==="Income").reduce((n,e)=>n+Number(e.paidAmount??((e.paymentStatus||"Paid")==="Paid"?e.amount:0)),0);
+  const monthExpenses = monthFinance.filter(e=>e.transactionType==="Expense").reduce((n,e)=>n+Number(e.paidAmount??((e.paymentStatus||"Paid")==="Paid"?e.amount:0)),0);
+  const dueExpenses = financeEntries.filter(e=>e.transactionType==="Expense"&&(e.paymentStatus||"Paid")!=="Paid"&&e.dueDate).map(e=>({...e,remaining:Math.max(0,Number(e.amount||0)-Number(e.paidAmount||0))})).filter(e=>e.remaining>0).sort((x,y)=>x.dueDate.localeCompare(y.dueDate));
+  const upcomingMeetings = meetings.filter(m=>["Scheduled","Rescheduled"].includes(m.status)&&m.meetingDate>=todayKey).sort((x,y)=>(x.meetingDate+" "+(x.meetingTime||"")).localeCompare(y.meetingDate+" "+(y.meetingTime||""))).slice(0,5);
+  const moneyShort = value => new Intl.NumberFormat("en-PK",{style:"currency",currency:"PKR",maximumFractionDigits:0,notation:"compact"}).format(Number(value||0));
   const stats = [
-    { label: "Total Properties", value: summary.properties, icon: Building2, note: "Property portfolio" },
-    { label: "Active Clients", value: summary.contacts, icon: Users, note: "Client directory" },
-    { label: "Deals", value: summary.deals, icon: Handshake, note: "Sales & rentals" },
-    { label: "Meetings", value: summary.meetings, icon: CalendarDays, note: "Follow-ups & visits" }
+    { label:"Active Properties", value:activeProperties.length, icon:Building2, note:properties.length+" total property records", target:"Properties" },
+    { label:"Active Clients", value:clients.length, icon:Users, note:"Client directory", target:"Clients" },
+    { label:"Ongoing Deals", value:pendingDeals.length, icon:Handshake, note:completedDeals.length+" completed", target:"Deals" },
+    { label:"Upcoming Meetings", value:upcomingMeetings.length, icon:CalendarDays, note:"Scheduled visits & follow-ups", target:"Meetings" }
   ];
 
   return <div className="app-shell">
@@ -340,20 +363,23 @@ export default function App() {
             <div><div className="eyebrow">YOUR BUSINESS, IN ONE PLACE</div><h1>Good to see you.</h1><p>Manage your properties, clients and business with clarity.</p></div>
             <button className="primary-button" onClick={() => setActive("Properties")}><Plus size={17}/> Add a property</button>
           </section>
-          <section className="stats-grid">{stats.map(({label,value,icon:Icon,note}) =>
-            <article className="stat-card" key={label}><div className="stat-top"><span>{label}</span><div className="stat-icon"><Icon size={18}/></div></div><div className="stat-value">{value.toLocaleString()}</div><div className="stat-note">{note}</div></article>
+          {pageError&&<div className="page-error">{pageError}<button onClick={()=>setPageError("")}><X size={14}/></button></div>}
+          <section className="stats-grid">{stats.map(({label,value,icon:Icon,note,target})=>
+            <button className="stat-card dashboard-stat-button" key={label} onClick={()=>setActive(target)}><div className="stat-top"><span>{label}</span><div className="stat-icon"><Icon size={18}/></div></div><div className="stat-value">{value.toLocaleString()}</div><div className="stat-note">{note}</div></button>
           )}</section>
+          <section className="dashboard-finance-grid">
+            <article className="panel dashboard-money-card"><div className="panel-heading"><div><h2>Commission position</h2><p>Based on saved commission terms and receipts</p></div><button className="text-button" onClick={()=>setActive("Commission")}>Open <ArrowUpRight size={14}/></button></div><div className="dashboard-money-main"><span>Agreed commission</span><strong>{moneyShort(commissionTotals.agreed)}</strong></div><div className="dashboard-money-pair"><div><small>Received from payers</small><b>{moneyShort(commissionTotals.received)}</b></div><div><small>Still outstanding</small><b>{moneyShort(Math.max(0,commissionTotals.agreed-commissionTotals.received))}</b></div></div><div className="dashboard-money-pair"><div><small>Co-agent share agreed</small><b>{moneyShort(commissionTotals.agentShare)}</b></div><div><small>Co-agent share unpaid</small><b>{moneyShort(Math.max(0,commissionTotals.agentShare-commissionTotals.agentPaid))}</b></div></div><div className="dashboard-retained"><span>Agency retained (agreed)</span><b>{moneyShort(agencyRetained)}</b><small>Agency share of received commission: {moneyShort(agencyReceived)}</small></div></article>
+            <article className="panel dashboard-money-card"><div className="panel-heading"><div><h2>This month's finance entries</h2><p>Paid/received amounts on entries dated {monthKey}</p></div><button className="text-button" onClick={()=>setActive("Finance")}>Open finance <ArrowUpRight size={14}/></button></div><div className="dashboard-money-pair"><div><small>Income recorded as received</small><b className="dashboard-positive">{moneyShort(monthIncome)}</b></div><div><small>Expenses recorded as paid</small><b className="dashboard-negative">{moneyShort(monthExpenses)}</b></div></div><div className="dashboard-retained"><span>Net recorded movement</span><b>{moneyShort(monthIncome-monthExpenses)}</b><small>Calculated from manual entries dated in this month, not bank reconciliation.</small></div></article>
+          </section>
           <section className="dashboard-grid">
-            <article className="panel portfolio-panel">
-              <div className="panel-heading"><div><h2>Property portfolio</h2><p>A snapshot of your property records</p></div><button className="text-button" onClick={() => setActive("Properties")}>View properties <ArrowUpRight size={15}/></button></div>
-              {properties.length ? <div className="overview-property-list">{properties.slice(0,4).map(property => <button key={property.id} onClick={() => setActive("Properties")}><span className="mini-property-icon"><Building2 size={16}/></span><span><b>{property.title}</b><small>{property.location}</small></span><strong>{money(property.price)}</strong></button>)}</div> : <div className="empty-state"><div className="empty-illustration"><Building2 size={27}/></div><h3>Your portfolio starts here</h3><p>Once properties are added, your portfolio summary will appear here.</p><button className="outline-button" onClick={openNewProperty}><Plus size={16}/> Add first property</button></div>}
+            <article className="panel portfolio-panel"><div className="panel-heading"><div><h2>Upcoming meetings</h2><p>Next scheduled visits and follow-ups</p></div><button className="text-button" onClick={()=>setActive("Meetings")}>View all <ArrowUpRight size={15}/></button></div>
+              {upcomingMeetings.length?<div className="dashboard-agenda">{upcomingMeetings.map(m=><button key={m.id} onClick={()=>setActive("Meetings")}><span className="agenda-date"><b>{new Date(m.meetingDate+"T12:00:00").toLocaleDateString("en-PK",{day:"2-digit"})}</b><small>{new Date(m.meetingDate+"T12:00:00").toLocaleDateString("en-PK",{month:"short"})}</small></span><span className="agenda-info"><b>{m.title}</b><small>{m.meetingTime||"Time not set"} · {m.meetingType}</small></span><ArrowUpRight size={14}/></button>)}</div>:<div className="dashboard-empty-line">No upcoming scheduled meetings. <button onClick={()=>setActive("Meetings")}>Schedule one</button></div>}
             </article>
-            <article className="panel activity-panel">
-              <div className="panel-heading"><div><h2>Recent activity</h2><p>Latest changes across your workspace</p></div><button className="icon-button subtle" aria-label="Refresh" onClick={() => refresh().catch(error => setPageError(error.message))}><RefreshCw size={16}/></button></div>
-              <div className="activity-empty"><div className="activity-line"><span className="activity-bullet"/></div><div><b>Activity timeline coming next</b><p>Changes will be recorded here as more modules are added.</p></div></div>
-              <div className="quick-info"><div><MapPin size={16}/><span>Local workspace</span></div><div><Clock3 size={16}/><span>Offline-ready foundation</span></div></div>
+            <article className="panel activity-panel"><div className="panel-heading"><div><h2>Unpaid expenses</h2><p>Manually entered items with a due date</p></div><button className="text-button" onClick={()=>setActive("Finance")}>Review <ArrowUpRight size={15}/></button></div>
+              {dueExpenses.length?<div className="dashboard-agenda">{dueExpenses.slice(0,5).map(e=><button key={e.id} onClick={()=>setActive("Finance")}><span className={"agenda-status "+(e.dueDate<todayKey?"overdue":"")}>{e.dueDate<todayKey?"Overdue":"Due"}</span><span className="agenda-info"><b>{e.title}</b><small>{e.dueDate}</small></span><strong>{moneyShort(e.remaining)}</strong></button>)}</div>:<div className="dashboard-empty-line">No unpaid expenses with due dates.</div>}
             </article>
           </section>
+          <div className="dashboard-disclaimer"><ShieldCheck size={14}/> Property and client totals are local records. Commission is separate from Finance entries to prevent double counting. Monthly finance uses manually entered dates and paid amounts.</div>
         </> : <section className="coming-soon panel"><div className="empty-illustration"><Settings size={27}/></div><div className="eyebrow">WORKSPACE MODULE</div><h1>{active}</h1><p>This section is reserved for the next development phase. Your existing property module is ready to use.</p><button className="outline-button" onClick={() => setActive("Properties")}><Building2 size={16}/> Open Properties</button></section>}
         <footer className="footer"><span>CHISHTI & SONS REAL ESTATE</span><span className="footer-status"><i/> {status.database === "connected" ? "Database connected" : status.database === "preview" ? "UI preview mode" : "Database " + status.database} · Local mode</span></footer>
       </div>
