@@ -52,3 +52,17 @@ For append-only payment/receipt/payout events, event identity and idempotency ar
 ## Release gate
 
 Only after the above tests pass should the Windows LAN HTTPS service be added. The first network milestone should expose device information only; it must not transfer business records. Pairing and sync endpoints remain separate later milestones.
+
+
+## Implementation status
+
+The first additive migration has been committed:
+- Adds source device ID, entity type, base revision, and journal version to journal rows.
+- Adds revision columns to commission and media metadata entities.
+- Replaces the old triggers after the additive columns are present.
+- New journal rows carry the V2 event envelope.
+- Old rows remain un-attributed and are counted as legacy-held.
+- The pending-change query excludes legacy-held rows; no old event is eligible for a future transfer by accident.
+- No network listener or transfer has been added.
+
+This is a first migration pass, not a transport release. It still requires testing on both a fresh database and an existing populated database, plus review of every mutation path before any sync endpoint is enabled.
