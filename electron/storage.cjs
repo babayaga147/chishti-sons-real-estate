@@ -260,12 +260,12 @@ function openDatabase(filePath) {
         reference: String(input.reference || "").trim(),
         notes: String(input.notes || "").trim()
       };
-      const validAmount = /^\\d+(?:\\.\\d{1,2})?$/.test(entry.amount) && Number.isFinite(Number(entry.amount)) && Number(entry.amount) > 0;
+      const validAmount = /^\d+(?:\.\d{1,2})?$/.test(entry.amount) && Number.isFinite(Number(entry.amount)) && Number(entry.amount) > 0;
       if (!["Income", "Expense"].includes(entry.transactionType)) throw new Error("Choose Income or Expense.");
       if (!entry.title) throw new Error("Enter a transaction description.");
       if (!entry.category) throw new Error("Enter a transaction category.");
       if (!validAmount) throw new Error("Enter an amount greater than zero, using digits and up to two decimal places.");
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(entry.entryDate) || Number.isNaN(Date.parse(entry.entryDate))) throw new Error("Choose a valid transaction date.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.entryDate) || Number.isNaN(Date.parse(entry.entryDate))) throw new Error("Choose a valid transaction date.");
       if (!["Cash", "Bank transfer", "Cheque", "Online", "Other"].includes(entry.paymentMethod)) throw new Error("Choose a valid payment method.");
       if (entry.reference.length > 120 || entry.notes.length > 2000) throw new Error("Reference or notes exceed the allowed length.");
       if (entry.propertyId && !db.prepare("SELECT id FROM records WHERE id = ? AND record_type = 'property' AND deleted_at IS NULL").get(entry.propertyId)) throw new Error("Select an active property or clear the property field.");
