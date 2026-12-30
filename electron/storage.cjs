@@ -406,11 +406,21 @@ function openDatabase(filePath) {
     },
     getSyncStatus() {
       const currentId = db.prepare("SELECT value FROM app_metadata WHERE key='sync_device_id'").get()?.value || "";
-      const pending = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL AND journal_version >= 2 AND source_device_id = ? AND entity_type IS NOT NULL AND base_revision IS NOT NULL").get(currentId).total;
+      const pending = db.prepare(`
+        SELECT COUNT(*) AS total FROM sync_changes c
+        WHERE c.journal_version=2 AND c.source_device_id=?
+          AND c.entity_type IN ('contact','property','deal','ledger_entry','meeting')
+          AND (
+            NOT EXISTS (SELECT 1 FROM sync_devices p WHERE p.device_id<>? AND p.trusted=1)
+            OR EXISTS (SELECT 1 FROM sync_devices p WHERE p.device_id<>? AND p.trusted=1
+              AND NOT EXISTS (SELECT 1 FROM sync_peer_ack a WHERE a.change_id=c.change_id AND a.peer_device_id=p.device_id))
+          )
+      `).get(currentId,currentId,currentId).total;
+      const unsupportedHeld = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL AND journal_version=2 AND source_device_id=? AND entity_type NOT IN ('contact','property','deal','ledger_entry','meeting')").get(currentId).total;
       const legacyHeld = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL AND (journal_version < 2 OR source_device_id IS NULL OR entity_type IS NULL OR base_revision IS NULL OR source_device_id <> ?)").get(currentId).total;
       const conflicts = db.prepare("SELECT COUNT(*) AS total FROM sync_conflicts WHERE resolved_at IS NULL").get().total;
       const peers = db.prepare("SELECT COUNT(*) AS total FROM sync_devices WHERE device_id <> (SELECT value FROM app_metadata WHERE key='sync_device_id') AND trusted=1").get().total;
-      return { pendingChanges: pending, legacyHeldChanges: legacyHeld, openConflicts: conflicts, pairedDevices: peers, transport: "not_started", journalVersion: 2 };
+      return { pendingChanges: pending, unsupportedHeldChanges: unsupportedHeld, legacyHeldChanges: legacyHeld, openConflicts: conflicts, pairedDevices: peers, transport: "not_started", journalVersion: 2 };
     },
     listSyncActivity(limit = 12) {
       const safeLimit = Math.max(1, Math.min(30, Number(limit) || 12));
