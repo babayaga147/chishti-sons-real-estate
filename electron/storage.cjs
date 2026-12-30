@@ -344,6 +344,13 @@ function openDatabase(filePath) {
         paidAmount: String(input.paidAmount ?? (input.paymentStatus === "Paid" ? input.amount ?? "0" : "0")).trim(),
         paymentStatus: String(input.paymentStatus || "Unpaid")
       };
+      if (input.id) {
+        const history = db.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(CAST(amount AS REAL)), 0) AS total FROM finance_payments WHERE ledger_entry_id = ?").get(String(input.id));
+        if (history.count > 0) {
+          entry.paidAmount = String(Number(history.total).toFixed(2).replace(/\\.00$/, ""));
+          entry.paymentStatus = history.total <= 0 ? "Unpaid" : history.total >= Number(entry.amount) ? "Paid" : "Partial";
+        }
+      }
       const validAmount = /^\d+(?:\.\d{1,2})?$/.test(entry.amount) && Number.isFinite(Number(entry.amount)) && Number(entry.amount) > 0;
       if (!["Income", "Expense"].includes(entry.transactionType)) throw new Error("Choose Income or Expense.");
       if (!entry.title) throw new Error("Enter a transaction description.");
