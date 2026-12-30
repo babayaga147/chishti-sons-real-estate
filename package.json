@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "desktop": "electron .",
-    "test:sync": "node --test tests/sync-storage.test.cjs"
+    "test:sync": "node --test tests/sync-*.test.cjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.8.1",
