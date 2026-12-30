@@ -352,6 +352,15 @@ function openDatabase(filePath) {
       if (!result.changes) throw new Error("This property could not be found or is already archived.");
       return { success: true };
     },
+    getMonthlyReminderMonth() {
+      const row = db.prepare("SELECT value FROM app_metadata WHERE key = ?").get("monthly_payment_reminder_month");
+      return row?.value || "";
+    },
+    setMonthlyReminderMonth(month) {
+      db.prepare("INSERT INTO app_metadata(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .run("monthly_payment_reminder_month", String(month));
+      return { success: true };
+    },
     getBusinessProfile() {
       const row = db.prepare("SELECT value FROM app_metadata WHERE key = ?").get("business_profile");
       const defaults = { businessName: "Chishti & Sons Real Estate", tagline: "", phone: "", email: "", address: "", city: "", notes: "" };
