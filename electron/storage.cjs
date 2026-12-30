@@ -95,6 +95,19 @@ function openDatabase(filePath) {
       last_sync_at TEXT,
       last_error TEXT
     );
+    CREATE TABLE IF NOT EXISTS sync_peer_ack (
+      change_id TEXT NOT NULL,
+      peer_device_id TEXT NOT NULL,
+      acknowledged_at TEXT NOT NULL,
+      PRIMARY KEY(change_id,peer_device_id)
+    );
+    CREATE TABLE IF NOT EXISTS sync_applied_changes (
+      change_id TEXT PRIMARY KEY NOT NULL,
+      source_device_id TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      record_id TEXT NOT NULL,
+      applied_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS sync_conflicts (
       conflict_id TEXT PRIMARY KEY,
       record_id TEXT NOT NULL,
@@ -420,6 +433,84 @@ function openDatabase(filePath) {
       const safeLimit = Math.max(1,Math.min(1000,Number(limit)||200));
       const currentId = db.prepare("SELECT value FROM app_metadata WHERE key='sync_device_id'").get()?.value || "";
       return db.prepare("SELECT change_id AS changeId,record_id AS recordId,operation,revision,payload_json AS payloadJson,created_at AS createdAt,source_device_id AS sourceDeviceId,entity_type AS entityType,base_revision AS baseRevision,journal_version AS journalVersion FROM sync_changes WHERE synced_at IS NULL AND journal_version >= 2 AND source_device_id = ? AND entity_type IS NOT NULL AND base_revision IS NOT NULL ORDER BY created_at,change_id LIMIT ?").all(currentId,safeLimit).map(row=>({...row,payload:JSON.parse(row.payloadJson)}));
+    },
+    registerTrustedSyncPeer(peer) {
+      const id=String(peer?.deviceId||"").trim();
+      const name=String(peer?.deviceName||"").trim();
+      const platform=String(peer?.platform||"").trim();
+      const own=this.getSyncDeviceInfo().deviceId;
+      if(!id || id===own || !name || !platform) throw new Error("Invalid peer identity.");
+      const now=new Date().toISOString();
+      db.prepare(`INSERT INTO sync_devices(device_id,device_name,platform,first_seen_at,last_seen_at,trusted)
+        VALUES(?,?,?,?,?,1) ON CONFLICT(device_id) DO UPDATE SET device_name=excluded.device_name,
+        platform=excluded.platform,last_seen_at=excluded.last_seen_at,trusted=1`).run(id,name,platform,now,now);
+      return {deviceId:id,deviceName:name,platform,trusted:true};
+    },
+    listPendingSyncChangesForPeer(peerId, limit=200) {
+      const peer=db.prepare("SELECT trusted FROM sync_devices WHERE device_id=?").get(peerId);
+      if(!peer?.trusted) throw new Error("Peer is not paired.");
+      const safe=Math.max(1,Math.min(1000,Number(limit)||200));
+      const own=this.getSyncDeviceInfo().deviceId;
+      return db.prepare(`SELECT c.change_id AS changeId,c.record_id AS recordId,c.operation,c.revision,
+        c.payload_json AS payloadJson,c.created_at AS createdAt,c.source_device_id AS sourceDeviceId,
+        c.entity_type AS entityType,c.base_revision AS baseRevision,c.journal_version AS journalVersion
+        FROM sync_changes c LEFT JOIN sync_peer_ack a ON a.change_id=c.change_id AND a.peer_device_id=?
+        WHERE a.change_id IS NULL AND c.journal_version=2 AND c.source_device_id=?
+        ORDER BY c.created_at,c.change_id LIMIT ?`).all(peerId,own,safe).map(r=>({...r,payload:JSON.parse(r.payloadJson)}));
+    },
+    acknowledgeSyncChangesForPeer(peerId, changeIds) {
+      const peer=db.prepare("SELECT trusted FROM sync_devices WHERE device_id=?").get(peerId);
+      if(!peer?.trusted || !Array.isArray(changeIds) || changeIds.length>1000) throw new Error("Invalid peer acknowledgement.");
+      const own=this.getSyncDeviceInfo().deviceId, now=new Date().toISOString();
+      const add=db.prepare(`INSERT OR IGNORE INTO sync_peer_ack(change_id,peer_device_id,acknowledged_at)
+        SELECT change_id,?,? FROM sync_changes WHERE change_id=? AND source_device_id=? AND journal_version=2`);
+      const tx=db.transaction(ids=>{ for(const id of [...new Set(ids)]) add.run(peerId,now,String(id),own);
+        db.prepare("INSERT INTO sync_peer_state(peer_device_id,last_sync_at,last_error) VALUES(?,?,NULL) ON CONFLICT(peer_device_id) DO UPDATE SET last_sync_at=excluded.last_sync_at,last_error=NULL").run(peerId,now);
+      });
+      tx(changeIds);
+      return {acknowledged:changeIds.length};
+    },
+    applyIncomingRecordChange(change) {
+      const allowed=["contact","property","deal","ledger_entry","meeting"];
+      const own=this.getSyncDeviceInfo().deviceId;
+      const id=String(change?.changeId||""), source=String(change?.sourceDeviceId||"");
+      const entity=String(change?.entityType||""), recordId=String(change?.recordId||"");
+      const op=String(change?.operation||""), rev=Number(change?.revision), base=Number(change?.baseRevision);
+      const payload=change?.payload;
+      if(!id||!source||source===own||!allowed.includes(entity)||!recordId||!["upsert","delete"].includes(op)||
+        !Number.isInteger(rev)||rev<1||!Number.isInteger(base)||base<0||change?.journalVersion!==2||
+        !payload||payload.id!==recordId||payload.recordType!==entity||!payload.data||typeof payload.data!=="object")
+        throw new Error("Invalid or unsupported sync change.");
+      const peer=db.prepare("SELECT trusted FROM sync_devices WHERE device_id=?").get(source);
+      if(!peer?.trusted) throw new Error("Change came from an unpaired device.");
+      const now=new Date().toISOString();
+      const tx=db.transaction(()=>{
+        if(db.prepare("SELECT 1 FROM sync_applied_changes WHERE change_id=?").get(id)) return "duplicate";
+        const local=db.prepare("SELECT id,record_type,data_json,revision,created_at,updated_at,deleted_at FROM records WHERE id=?").get(recordId);
+        const localRevision=local?.revision||0;
+        if(localRevision!==base){
+          db.prepare("INSERT INTO sync_conflicts(conflict_id,record_id,record_type,local_payload_json,remote_payload_json,detected_at) VALUES(?,?,?,?,?,?)")
+            .run(randomUUID(),recordId,entity,JSON.stringify(local||{}),JSON.stringify(change),now);
+          db.prepare("INSERT INTO sync_applied_changes(change_id,source_device_id,entity_type,record_id,applied_at) VALUES(?,?,?,?,?)")
+            .run(id,source,entity,recordId,now);
+          return "conflict";
+        }
+        db.prepare("INSERT OR REPLACE INTO app_metadata(key,value) VALUES('sync_applying','1')").run();
+        try {
+          const deleted=op==="delete" ? String(payload.deletedAt||now) : null;
+          db.prepare(`INSERT INTO records(id,record_type,data_json,revision,created_at,updated_at,deleted_at)
+            VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET record_type=excluded.record_type,
+            data_json=excluded.data_json,revision=excluded.revision,created_at=excluded.created_at,
+            updated_at=excluded.updated_at,deleted_at=excluded.deleted_at`)
+            .run(recordId,entity,JSON.stringify(payload.data),rev,String(payload.createdAt||now),String(payload.updatedAt||now),deleted);
+          db.prepare("INSERT INTO sync_applied_changes(change_id,source_device_id,entity_type,record_id,applied_at) VALUES(?,?,?,?,?)")
+            .run(id,source,entity,recordId,now);
+          return "applied";
+        } finally {
+          db.prepare("DELETE FROM app_metadata WHERE key='sync_applying'").run();
+        }
+      });
+      return tx();
     },
     summary() {
       const rows = db.prepare(`
