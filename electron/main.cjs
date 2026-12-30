@@ -149,6 +149,7 @@ app.whenReady().then(async () => {
   ipcMain.handle("sync:pair:start", () => syncServer.startPairing());
   ipcMain.handle("sync:pair:approve", (_event, requestId) => syncServer.approvePairing(requestId));
   ipcMain.handle("sync:pair:reject", (_event, requestId) => syncServer.rejectPairing(requestId));
+  ipcMain.handle("sync:pair:pending", () => syncServer.listPendingPairRequests());
   ipcMain.handle("sync:peers", () => database.listTrustedSyncPeers());
   ipcMain.handle("sync:peer:revoke", (_event, deviceId) => syncServer.revokePeer(deviceId));
   ipcMain.handle("sync:transport:stop", () => syncServer.stop());
