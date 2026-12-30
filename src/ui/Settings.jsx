@@ -16,6 +16,7 @@ export default function SettingsPage() {
   const [syncInfo, setSyncInfo] = useState(null);
   const [syncStatus, setSyncStatus] = useState(null);
   const [syncActivity, setSyncActivity] = useState([]);
+  const [syncPeers, setSyncPeers] = useState([]);
   const [syncRefreshing, setSyncRefreshing] = useState(false);
   const [syncError, setSyncError] = useState("");
   const [pairingInfo, setPairingInfo] = useState(null);
@@ -34,7 +35,7 @@ export default function SettingsPage() {
       .catch(err => { if (active) setError(err.message || "Could not load business profile."); })
       .finally(() => { if (active) setLoading(false); });
     window.chishti.getAppInfo?.().then(value => { if (active) setAppInfo(value); }).catch(() => {});
-    Promise.all([window.chishti.getSyncDeviceInfo?.(),window.chishti.getSyncStatus?.(),window.chishti.listSyncActivity?.()]).then(([device,status,activity])=>{if(active){setSyncInfo(device);setSyncStatus(status);setSyncActivity(Array.isArray(activity)?activity:[]);}}).catch(()=>{});
+    Promise.all([window.chishti.getSyncDeviceInfo?.(),window.chishti.getSyncStatus?.(),window.chishti.listSyncActivity?.(),window.chishti.listSyncPeers?.()]).then(([device,status,activity,peers])=>{if(active){setSyncInfo(device);setSyncStatus(status);setSyncActivity(Array.isArray(activity)?activity:[]);setSyncPeers(Array.isArray(peers)?peers:[]);}}).catch(()=>{});
     return () => { active = false; };
   }, []);
 
@@ -43,12 +44,14 @@ export default function SettingsPage() {
     setSyncRefreshing(true);
     setSyncError("");
     try {
-      const [status, activity] = await Promise.all([
+      const [status, activity, peers] = await Promise.all([
         window.chishti.getSyncStatus(),
-        window.chishti.listSyncActivity?.() || Promise.resolve([])
+        window.chishti.listSyncActivity?.() || Promise.resolve([]),
+        window.chishti.listSyncPeers?.() || Promise.resolve([])
       ]);
       setSyncStatus(status);
       setSyncActivity(Array.isArray(activity) ? activity : []);
+      setSyncPeers(Array.isArray(peers) ? peers : []);
     } catch (err) {
       setSyncError(err.message || "Could not refresh sync activity.");
     } finally {
@@ -60,6 +63,17 @@ export default function SettingsPage() {
     if (!window.chishti?.onSyncPairRequest) return;
     return window.chishti.onSyncPairRequest(request => setPairRequest(request));
   }, []);
+
+  const revokePeer = async peer => {
+    if (!window.confirm(`Revoke sync access for ${peer.deviceName}?`)) return;
+    setPairBusy(true); setPairError("");
+    try {
+      await window.chishti.revokeSyncPeer(peer.deviceId);
+      setSyncPeers(current => current.filter(item => item.deviceId !== peer.deviceId));
+      await refreshSyncActivity();
+    } catch (err) { setPairError(err.message || "Could not revoke this device."); }
+    finally { setPairBusy(false); }
+  };
 
   const startPairing = async () => {
     setPairBusy(true); setPairError("");
@@ -167,6 +181,13 @@ export default function SettingsPage() {
             <div><small>Paired devices</small><b>{syncStatus?.pairedDevices ?? 0}</b></div>
             <div><small>Open conflicts</small><b>{syncStatus?.openConflicts ?? 0}</b></div>
           </div>
+          {syncPeers.length > 0 && <div className="sync-activity-list">
+            <b>Trusted devices</b>
+            {syncPeers.map(peer => <div className="sync-activity-row" key={peer.deviceId}>
+              <span>{peer.deviceName} · {peer.platform}</span>
+              <button className="outline-button" type="button" onClick={() => revokePeer(peer)} disabled={pairBusy}>Revoke</button>
+            </div>)}
+          </div>}
           <div className="sync-next-note"><Smartphone size={16}/><span><b>Private Wi-Fi sync service</b><small>Starts an encrypted HTTPS listener on this PC's private Wi-Fi IPv4 address. Pairing requires the one-time code and your approval here. Only paired devices can exchange records.</small></span></div>
           <div className="backup-actions">
             <button className="primary-button" type="button" onClick={startPairing} disabled={pairBusy}>{pairBusy ? "Please wait…" : pairingInfo ? "Restart pairing" : "Start secure pairing"}</button>
