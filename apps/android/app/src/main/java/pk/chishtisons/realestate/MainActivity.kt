@@ -278,7 +278,7 @@ private fun fieldsFor(module: String): List<FieldSpec> = when (module) {
 private fun RecordDialog(module: String, initial: AppRecord?, onDismiss: () -> Unit, onSave: (JSONObject) -> Unit) {
     val specs = fieldsFor(module)
     val values = remember(initial?.id, module) {
-        specs.associate { it.key to (initial?.data?.optString(it.key).orEmpty().takeUnless { v -> v == "null" } ?: "") }.toMutableStateMap()
+        mutableStateMapOf<String, String>().apply { specs.forEach { spec -> this[spec.key] = initial?.data?.optString(spec.key).orEmpty().takeUnless { it == "null" } ?: "" } }
     }
     var error by remember { mutableStateOf("") }
     AlertDialog(
