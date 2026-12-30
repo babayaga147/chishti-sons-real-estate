@@ -382,7 +382,8 @@ function openDatabase(filePath) {
       const now = new Date().toISOString();
       const rotate = db.transaction(() => {
         db.prepare("UPDATE app_metadata SET value=? WHERE key='sync_device_id'").run(nextId);
-        if (previousId) db.prepare("UPDATE sync_devices SET trusted=0,last_seen_at=? WHERE device_id=?").run(now, previousId);
+        db.prepare("UPDATE sync_devices SET trusted=0").run();
+        if (previousId) db.prepare("UPDATE sync_devices SET last_seen_at=? WHERE device_id=?").run(now, previousId);
         db.prepare("DELETE FROM sync_peer_state").run();
         db.prepare("INSERT INTO sync_devices(device_id,device_name,platform,first_seen_at,last_seen_at,trusted) VALUES(?,?,?,?,?,1)")
           .run(nextId, require("node:os").hostname(), process.platform, now, now);
