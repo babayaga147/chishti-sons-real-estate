@@ -110,7 +110,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
                 arrayOf(record.id)).use { c -> if (c.moveToFirst()) c.getInt(0) + 1 else 0 }
             if (revision > 0) {
                 db.execSQL("UPDATE records SET revision=?,updated_at=?,deleted_at=? WHERE id=?",
-                    arrayOf(revision, now, now, record.id))
+                    arrayOf<Any?>(revision, now, now, record.id))
                 val payload = JSONObject().apply {
                     put("id", record.id); put("recordType", record.type); put("data", record.data)
                     put("updatedAt", now); put("deletedAt", now)
