@@ -231,6 +231,70 @@ function openDatabase(filePath) {
       if (!result.changes) throw new Error("This deal could not be found or is already archived.");
       return { success: true };
     },
+    listLedgerEntries() {
+      return db.prepare(`
+        SELECT id, data_json, created_at, updated_at, revision
+        FROM records
+        WHERE record_type = 'ledger_entry' AND deleted_at IS NULL
+        ORDER BY json_extract(data_json, '$.entryDate') DESC, created_at DESC
+      `).all().map(row => ({
+        id: row.id,
+        ...JSON.parse(row.data_json),
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        revision: row.revision
+      }));
+    },
+    saveLedgerEntry(input) {
+      const now = new Date().toISOString();
+      const entry = {
+        transactionType: String(input.transactionType || "Income"),
+        title: String(input.title || "").trim(),
+        category: String(input.category || "Other").trim(),
+        amount: String(input.amount ?? "").trim(),
+        entryDate: String(input.entryDate || "").trim(),
+        propertyId: String(input.propertyId || ""),
+        clientId: String(input.clientId || ""),
+        dealId: String(input.dealId || ""),
+        paymentMethod: String(input.paymentMethod || "Cash"),
+        reference: String(input.reference || "").trim(),
+        notes: String(input.notes || "").trim()
+      };
+      const validAmount = /^\\d+(?:\\.\\d{1,2})?$/.test(entry.amount) && Number.isFinite(Number(entry.amount)) && Number(entry.amount) > 0;
+      if (!["Income", "Expense"].includes(entry.transactionType)) throw new Error("Choose Income or Expense.");
+      if (!entry.title) throw new Error("Enter a transaction description.");
+      if (!entry.category) throw new Error("Enter a transaction category.");
+      if (!validAmount) throw new Error("Enter an amount greater than zero, using digits and up to two decimal places.");
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(entry.entryDate) || Number.isNaN(Date.parse(entry.entryDate))) throw new Error("Choose a valid transaction date.");
+      if (!["Cash", "Bank transfer", "Cheque", "Online", "Other"].includes(entry.paymentMethod)) throw new Error("Choose a valid payment method.");
+      if (entry.reference.length > 120 || entry.notes.length > 2000) throw new Error("Reference or notes exceed the allowed length.");
+      if (entry.propertyId && !db.prepare("SELECT id FROM records WHERE id = ? AND record_type = 'property' AND deleted_at IS NULL").get(entry.propertyId)) throw new Error("Select an active property or clear the property field.");
+      if (entry.clientId && !db.prepare("SELECT id FROM records WHERE id = ? AND record_type = 'contact' AND deleted_at IS NULL").get(entry.clientId)) throw new Error("Select an active client or clear the client field.");
+      if (entry.dealId && !db.prepare("SELECT id FROM records WHERE id = ? AND record_type = 'deal' AND deleted_at IS NULL").get(entry.dealId)) throw new Error("Select an active deal or clear the deal field.");
+      if (input.id) {
+        const result = db.prepare(`
+          UPDATE records SET data_json = ?, revision = revision + 1, updated_at = ?
+          WHERE id = ? AND record_type = 'ledger_entry' AND deleted_at IS NULL
+        `).run(JSON.stringify(entry), now, input.id);
+        if (!result.changes) throw new Error("This transaction could not be found. Refresh and try again.");
+        return { id: input.id, ...entry, updatedAt: now };
+      }
+      const id = randomUUID();
+      db.prepare(`
+        INSERT INTO records (id, record_type, data_json, revision, created_at, updated_at)
+        VALUES (?, 'ledger_entry', ?, 1, ?, ?)
+      `).run(id, JSON.stringify(entry), now, now);
+      return { id, ...entry, createdAt: now, updatedAt: now, revision: 1 };
+    },
+    archiveLedgerEntry(id) {
+      const now = new Date().toISOString();
+      const result = db.prepare(`
+        UPDATE records SET deleted_at = ?, updated_at = ?, revision = revision + 1
+        WHERE id = ? AND record_type = 'ledger_entry' AND deleted_at IS NULL
+      `).run(now, now, id);
+      if (!result.changes) throw new Error("This transaction could not be found or is already archived.");
+      return { success: true };
+    },
     listProperties() {
       return listPropertiesQuery.all().map(row => ({
         id: row.id,
