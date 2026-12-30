@@ -59,6 +59,7 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
         Text("Windows ↔ Android over your private Wi-Fi", style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold)
         Text("No cloud account is used. Pairing is protected by a one-time code, your approval on Windows, and a pinned HTTPS certificate.")
+        Text("V1 transfers contacts, properties, deals, finance ledger entries and meetings. Commission details, individual payment history and media files remain local for now.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF718096))
 
         if (pairing == null) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
