@@ -1,0 +1,48 @@
+# Local Wi-Fi Sync — Foundation and Safety Rules
+
+## Current milestone
+
+This milestone adds a stable local device identity, a SQLite change journal for core records, and a Settings status panel. It does **not** enable network transport or pair a phone yet. No record is transmitted, and no cloud service is used.
+
+## Local device identity
+
+- Each V3 database receives a random UUID stored in `app_metadata.sync_device_id`.
+- The identity is created once and remains stable across app restarts and ordinary database backups.
+- A restored database carries its identity with it; before pairing a cloned/restored database as a second physical device, the identity must be rotated to avoid duplicate device identities.
+- The local installation is recorded in `sync_devices`.
+
+## Change journal
+
+SQLite triggers append inserts, updates, archives, and physical deletes from the `records` table to `sync_changes`. Journal entries include:
+- globally unique change ID
+- record ID and record type
+- operation (upsert/delete)
+- record revision
+- JSON snapshot including archive timestamp
+- change timestamp
+
+The journal is append-only in this milestone. It is not marked delivered and is not pruned. This intentionally avoids claiming successful delivery before a transport and acknowledgement protocol exist.
+
+Core records currently journalled: contacts, properties, deals, ledger entries, and meetings.
+
+## Not yet included
+
+The following related data still needs dedicated journal/export handling before full sync:
+- commission terms, payer receipts, co-agent payout history
+- finance instalment history
+- media metadata and the actual managed media files
+- business profile and other app metadata
+
+## Conflict and transport policy
+
+Future sync must not use last-write-wins silently. If both devices edit the same record from a shared base revision, preserve both versions and create a reviewable conflict. Deletes/archives must be represented as tombstones and must not be resurrected by stale updates.
+
+Pairing must require explicit user approval on both devices. Network transport must be encrypted and authenticated. A pairing code alone must never be treated as a permanent reusable password. Never expose the SQLite database directly over the LAN.
+
+## Safety constraints
+
+- Do not point V3 at the legacy app's user-data folder.
+- Do not automatically overwrite a local record with a remote payload.
+- Do not clear the change journal until the receiving peer has acknowledged durable application.
+- Back up both databases before the first real sync.
+- Media files need checksum verification and resumable transfer before enabling media sync.
