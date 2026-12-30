@@ -8,7 +8,7 @@ const incomeCategories = ["Commission received","Other business income"];
 const blank = { transactionType:"Expense", title:"", category:"Office rent", amount:"", paidAmount:"0", entryDate:dateToday(), dueDate:"", paymentStatus:"Unpaid", propertyId:"", clientId:"", dealId:"", paymentMethod:"Cash", reference:"", notes:"" };
 
 function EntryForm({ initial, properties, clients, deals, onClose, onSave, saving, error }) {
-  const [form,setForm]=useState({...blank,...(initial||{}),paidAmount:initial?.paidAmount ?? (initial?.paymentStatus==="Paid" ? String(initial.amount||"0") : "0")});
+  const [form,setForm]=useState({...blank,...(initial||{}),paidAmount:initial?.paidAmount ?? (initial?.paymentStatus==="Unpaid" || initial?.paymentStatus==="Partial" ? "0" : String(initial?.amount||"0"))});
   const change=key=>event=>setForm(current=>({...current,[key]:event.target.value}));
   const categories=form.transactionType==="Income"?incomeCategories:expenseCategories;
   return <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
