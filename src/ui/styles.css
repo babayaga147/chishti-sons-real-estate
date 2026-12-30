@@ -148,6 +148,8 @@
 .finance-entry-actions button{width:29px;height:29px;border:0;border-radius:6px;background:#f7f8f9;color:#84909d;display:grid;place-items:center;cursor:pointer}
 .finance-entry-actions button:hover{background:#f3f0e9;color:#8b6d43}
 .finance-entry-actions button.delete-entry-button:hover{background:#fff0f0;color:#c0392b}
+.payment-partial{background:#fff6e5;color:#9a6b16;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:700}
+.field-hint{display:block;color:#7a8490;font-size:12px;margin-top:-8px;margin-bottom:4px}
 @media(max-width:850px){.finance-summary{grid-template-columns:1fr}.finance-entry{align-items:flex-start;flex-wrap:wrap}.finance-entry-main{min-width:calc(100% - 52px)}.finance-amount{margin-left:49px}.finance-entry-actions{margin-left:auto}}
 
 /* Finance due-date tracker */
