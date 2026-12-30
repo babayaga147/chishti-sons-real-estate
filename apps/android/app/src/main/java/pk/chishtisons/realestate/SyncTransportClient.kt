@@ -1,6 +1,5 @@
 package pk.chishtisons.realestate
 
-import android.os.Build
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.Inet4Address
@@ -111,7 +110,7 @@ object SyncTransportClient {
             "Enter the Windows device's private Wi-Fi IP address."
         }
         val address = InetAddress.getByName(host)
-        require(address is Inet4Address || address is Inet6Address) { "A numeric LAN IP address is required." }
+        require(address is Inet4Address) { "Enter the Windows device IPv4 address shown in Wi-Fi settings." }
         require(address.isSiteLocalAddress || address.isLinkLocalAddress) {
             "Sync is restricted to a private local network."
         }
