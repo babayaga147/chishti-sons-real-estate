@@ -310,3 +310,20 @@
 .sync-next-note b{font-size:10px;color:#566779}
 .sync-next-note small{font-size:9px;line-height:1.55;color:#929eaa}
 @media(max-width:700px){.sync-foundation-metrics{grid-template-columns:1fr 1fr}.sync-device-card{flex-wrap:wrap}}
+
+
+/* Privacy-safe sync activity log */
+.sync-activity-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 8px}
+.sync-activity-head>div{display:flex;flex-direction:column;gap:4px}
+.sync-activity-head b{font-size:11px;color:#566779}
+.sync-activity-head small{font-size:9px;color:#9aa5af}
+.sync-activity-head button{display:flex;align-items:center;gap:6px}
+.sync-activity-list{border:1px solid #edf0f2;border-radius:8px;overflow:hidden}
+.sync-activity-row{display:grid;grid-template-columns:70px 1fr minmax(145px,auto);align-items:center;gap:10px;padding:9px 11px;border-bottom:1px solid #f0f2f4}
+.sync-activity-row:last-child{border-bottom:0}
+.sync-activity-row b{font-size:10px;color:#596b7d;font-weight:600;text-transform:capitalize}
+.sync-activity-row time{font-size:9px;color:#9aa5af;text-align:right}
+.sync-operation-upsert,.sync-operation-delete{font-size:9px;font-weight:650}
+.sync-operation-upsert{color:#65866c}
+.sync-operation-delete{color:#a66d67}
+@media(max-width:650px){.sync-activity-row{grid-template-columns:55px 1fr;gap:5px}.sync-activity-row time{grid-column:2;text-align:left}}
