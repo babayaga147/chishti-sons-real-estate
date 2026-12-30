@@ -123,6 +123,7 @@ app.whenReady().then(() => {
   ipcMain.handle("finance:list", () => database.listLedgerEntries());
   ipcMain.handle("finance:save", (_event, input) => database.saveLedgerEntry(input));
   ipcMain.handle("finance:archive", (_event, id) => database.archiveLedgerEntry(id));
+  ipcMain.handle("finance:delete", (_event, id) => database.deleteLedgerEntry(id));
   ipcMain.handle("properties:save", (_event, input) => database.saveProperty(input));
   ipcMain.handle("properties:archive", (_event, id) => database.archiveProperty(id));
   createWindow();
