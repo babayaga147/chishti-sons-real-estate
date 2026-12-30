@@ -341,7 +341,15 @@ class LocalSyncServer {
         return this.send(response, 400, { protocolVersion: 1, error: "Invalid sync page limit." });
       }
       const changes = this.database.listPendingSyncChangesForPeer(peer.deviceId, limit);
-      return this.send(response, 200, { protocolVersion: 1, changes });
+      const hadChanges = changes.length > 0;
+      while (changes.length > 0 &&
+        Buffer.byteLength(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, changes }), "utf8") > 900_000) {
+        changes.pop();
+      }
+      if (hadChanges && changes.length === 0) {
+        return this.send(response, 413, { protocolVersion: PROTOCOL_VERSION, error: "A single pending record exceeds the V1 sync page limit." });
+      }
+      return this.send(response, 200, { protocolVersion: PROTOCOL_VERSION, changes });
     }
 
     if (url.pathname === "/v1/sync/ack") {
