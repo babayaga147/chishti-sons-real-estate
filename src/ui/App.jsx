@@ -3,6 +3,7 @@ import ClientsPage from "./Clients.jsx";
 import DealsPage from "./Deals.jsx";
 import FinancePage from "./Finance.jsx";
 import CommissionPage from "./Commission.jsx";
+import MeetingsPage from "./Meetings.jsx";
 import SettingsPage from "./Settings.jsx";
 import {
   LayoutDashboard, Building2, Users, Handshake, Wallet,
@@ -103,6 +104,7 @@ export default function App() {
   const [deals, setDeals] = useState([]);
   const [financeEntries, setFinanceEntries] = useState([]);
   const [commissionRecords, setCommissionRecords] = useState([]);
+  const [meetings, setMeetings] = useState([]);
   const [clientQuery, setClientQuery] = useState("");
   const [clientFilter, setClientFilter] = useState("All");
   const [showClientForm, setShowClientForm] = useState(false);
@@ -122,7 +124,7 @@ export default function App() {
       setStatus({ database: "preview", dataMode: "preview" });
       return;
     }
-    const [nextStatus, nextSummary, nextProperties, nextClients, nextDeals, nextFinanceEntries, nextCommissionRecords] = await Promise.all([
+    const [nextStatus, nextSummary, nextProperties, nextClients, nextDeals, nextFinanceEntries, nextCommissionRecords, nextMeetings] = await Promise.all([
       window.chishti.getStatus(),
       window.chishti.getDashboardSummary(),
       window.chishti.listProperties(),
@@ -138,6 +140,7 @@ export default function App() {
     setDeals(nextDeals);
     setFinanceEntries(nextFinanceEntries);
     setCommissionRecords(nextCommissionRecords);
+    setMeetings(nextMeetings);
   };
 
   useEffect(() => {
@@ -223,6 +226,8 @@ export default function App() {
   const saveCommission = async form => { if (!window.chishti) throw new Error("Commission management is available in the Windows desktop app."); await window.chishti.saveDealCommission(form); await refresh(); };
   const addCommissionReceipt = async form => { if (!window.chishti) throw new Error("Commission receipts are available in the Windows desktop app."); await window.chishti.addCommissionReceipt(form); await refresh(); };
   const addCommissionPayout = async form => { if (!window.chishti) throw new Error("Co-agent payouts are available in the Windows desktop app."); await window.chishti.addCommissionPayout(form); await refresh(); };
+  const saveMeeting = async form => { if (!window.chishti) throw new Error("Meetings are available in the Windows desktop app."); await window.chishti.saveMeeting(form); await refresh(); };
+  const archiveMeeting = async meeting => { if (!window.chishti || !window.confirm(`Archive "${meeting.title}"?`)) return; await window.chishti.archiveMeeting(meeting.id); await refresh(); };
   const saveFinanceEntry = async form => {
     if (!window.chishti) throw new Error("Finance records can only be saved in the Windows desktop app.");
     await window.chishti.saveFinanceEntry(form);
@@ -322,7 +327,7 @@ export default function App() {
             </article>)}
           </section> : <section className="properties-empty"><div className="empty-illustration"><Building2 size={27}/></div><h2>{properties.length ? "No matching properties" : "Your property portfolio starts here"}</h2><p>{properties.length ? "Try another search term or filter." : "Add your first property to start building your portfolio."}</p>{!properties.length && <button className="outline-button" onClick={openNewProperty}><Plus size={16}/> Add first property</button>}</section>}
           <div className="module-footnote"><ShieldCheck size={15}/> Property records are saved locally on this Windows device.</div>
-        </> : active === "Deals" ? <DealsPage deals={deals} properties={properties} clients={clients} onSave={saveDeal} onArchive={archiveDeal}/> : active === "Finance" ? <FinancePage entries={financeEntries} properties={properties} clients={clients} deals={deals} onSave={saveFinanceEntry} onArchive={archiveFinanceEntry} onDelete={deleteFinanceEntry} onListPayments={listFinancePayments} onAddPayment={addFinancePayment}/> : active === "Commission" ? <CommissionPage deals={deals} properties={properties} clients={clients} records={commissionRecords} onSave={saveCommission} onReceipt={addCommissionReceipt} onPayout={addCommissionPayout}/> : active === "Settings" ? <SettingsPage/> : active === "Overview" ? <>
+        </> : active === "Deals" ? <DealsPage deals={deals} properties={properties} clients={clients} onSave={saveDeal} onArchive={archiveDeal}/> : active === "Finance" ? <FinancePage entries={financeEntries} properties={properties} clients={clients} deals={deals} onSave={saveFinanceEntry} onArchive={archiveFinanceEntry} onDelete={deleteFinanceEntry} onListPayments={listFinancePayments} onAddPayment={addFinancePayment}/> : active === "Commission" ? <CommissionPage deals={deals} properties={properties} clients={clients} records={commissionRecords} onSave={saveCommission} onReceipt={addCommissionReceipt} onPayout={addCommissionPayout}/> : active === "Meetings" ? <MeetingsPage meetings={meetings} clients={clients} properties={properties} deals={deals} onSave={saveMeeting} onArchive={archiveMeeting}/> : active === "Settings" ? <SettingsPage/> : active === "Overview" ? <>
           <section className="welcome-row">
             <div><div className="eyebrow">YOUR BUSINESS, IN ONE PLACE</div><h1>Good to see you.</h1><p>Manage your properties, clients and business with clarity.</p></div>
             <button className="primary-button" onClick={() => setActive("Properties")}><Plus size={17}/> Add a property</button>
