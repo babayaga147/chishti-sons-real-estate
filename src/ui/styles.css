@@ -103,3 +103,12 @@
 .settings-hint{font-size:10px;color:#9aa5af}
 .settings-save-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px;padding-top:16px;border-top:1px solid #eef1f3}
 @media(max-width:850px){.settings-layout{grid-template-columns:1fr}.settings-nav-card{display:none}.settings-save-row{align-items:flex-start;flex-direction:column}}
+
+.settings-device-panel{margin-top:16px;padding:21px}
+.settings-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}
+.settings-info-grid>div{display:flex;align-items:flex-start;gap:10px;padding:12px;background:#f8f9fa;border:1px solid #edf0f2;border-radius:8px;color:#9a805e}
+.settings-info-grid span{display:grid;gap:4px;min-width:0}
+.settings-info-grid small{font-size:10px;color:#9aa5af}
+.settings-info-grid b{font-size:11px;color:#34404b;overflow-wrap:anywhere}
+.settings-device-panel>.settings-hint{overflow-wrap:anywhere;line-height:1.6}
+@media(max-width:650px){.settings-info-grid{grid-template-columns:1fr}}
