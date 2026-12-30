@@ -308,6 +308,8 @@ function openDatabase(filePath) {
       const old = existing ? JSON.parse(db.prepare("SELECT data_json FROM deal_commissions WHERE id = ?").get(id).data_json) : null;
       if (old?.receipts?.length && old.payers.map(p => p.role).join("|") !== payers.map(p => p.role).join("|"))
         throw new Error("Payer roles and order cannot be changed after receipts have been recorded. Keep the original payer rows to protect receipt history.");
+      if (old?.agents?.some(a => (a.payouts || []).length) && old.agents.map(a => a.name.trim().toLowerCase()).join("|") !== agents.map(a => a.name.trim().toLowerCase()).join("|"))
+        throw new Error("Co-agent names and order cannot be changed after payouts have been recorded. Keep the original rows to protect payout history.");
       const record = { method, rate, payers: payers.map((p,i) => {
         const receivedAmount = old?.payers?.[i]?.receivedAmount || p.receivedAmount;
         if (Number(receivedAmount) > Number(p.amount)) throw new Error("An agreed payer amount cannot be lower than receipts already recorded.");
