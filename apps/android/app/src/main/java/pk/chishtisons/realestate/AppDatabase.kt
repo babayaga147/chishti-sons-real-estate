@@ -15,7 +15,7 @@ data class AppRecord(
     val updatedAt: String
 )
 
-class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mobile.sqlite", null, 2) {
+class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mobile.sqlite", null, 3) {
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.setForeignKeyConstraintsEnabled(true)
@@ -47,6 +47,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         db.execSQL("CREATE INDEX idx_sync_changes_pending ON sync_changes(acknowledged_at, created_at)")
         db.execSQL("INSERT INTO app_metadata(key,value) VALUES('schema_version','2')")
         db.execSQL("INSERT INTO app_metadata(key,value) VALUES('device_id','${UUID.randomUUID()}')")
+        createExtendedSyncTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -54,6 +55,21 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         if (oldVersion < 2) {
             db.execSQL("UPDATE app_metadata SET value='2' WHERE key='schema_version'")
         }
+        if (oldVersion < 3) {
+            createExtendedSyncTables(db)
+            db.execSQL("UPDATE app_metadata SET value='3' WHERE key='schema_version'")
+        }
+    }
+
+    private fun createExtendedSyncTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS deal_commissions (id TEXT PRIMARY KEY NOT NULL, deal_id TEXT NOT NULL UNIQUE, data_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS finance_payments (id TEXT PRIMARY KEY NOT NULL, ledger_entry_id TEXT NOT NULL, amount TEXT NOT NULL, payment_date TEXT NOT NULL, payment_method TEXT NOT NULL, reference TEXT NOT NULL, notes TEXT NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS media_assets (id TEXT PRIMARY KEY NOT NULL, file_name TEXT NOT NULL, stored_name TEXT NOT NULL, local_path TEXT NOT NULL, mime_type TEXT NOT NULL, file_size INTEGER NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL, property_id TEXT, client_id TEXT, deal_id TEXT, created_at TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, deleted_at TEXT)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_applied_changes (change_id TEXT PRIMARY KEY NOT NULL, source_device_id TEXT NOT NULL, entity_type TEXT NOT NULL, record_id TEXT NOT NULL, applied_at TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_mobile_commissions_deal ON deal_commissions(deal_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_mobile_payments_entry ON finance_payments(ledger_entry_id, payment_date, created_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_mobile_media_created ON media_assets(created_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sync_applied_record ON sync_applied_changes(entity_type, record_id)")
     }
 
     fun activeRecordCount(type: String): Int = readableDatabase.rawQuery(
