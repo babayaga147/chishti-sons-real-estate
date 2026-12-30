@@ -36,7 +36,7 @@ export default function SettingsPage() {
       .finally(() => { if (active) setLoading(false); });
     window.chishti.getAppInfo?.().then(value => { if (active) setAppInfo(value); }).catch(() => {});
     Promise.all([window.chishti.getSyncDeviceInfo?.(),window.chishti.getSyncStatus?.(),window.chishti.listSyncActivity?.(),window.chishti.listSyncPeers?.()]).then(([device,status,activity,peers])=>{if(active){setSyncInfo(device);setSyncStatus(status);setSyncActivity(Array.isArray(activity)?activity:[]);setSyncPeers(Array.isArray(peers)?peers:[]);}}).catch(()=>{});
-    window.chishti.listPendingSyncPairRequests?.().then(requests=>{if(active && Array.isArray(requests) && requests.length) setPairRequest(requests[0]);}).catch(()=>{});
+    window.chishti.listPendingSyncPairRequests?.().then(requests=>{if(active && Array.isArray(requests) && requests.length){setPairRequest(requests[0]);setPairingInfo(current=>current?{...current,pairingCode:""}:current);}}).catch(()=>{});
     return () => { active = false; };
   }, []);
 
