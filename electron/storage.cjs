@@ -27,6 +27,7 @@ function openDatabase(filePath) {
       file_name TEXT NOT NULL,
       stored_name TEXT NOT NULL UNIQUE,
       file_path TEXT NOT NULL,
+      revision INTEGER NOT NULL DEFAULT 1,
       mime_type TEXT NOT NULL DEFAULT '',
       file_size INTEGER NOT NULL DEFAULT 0,
       category TEXT NOT NULL DEFAULT 'Other',
@@ -56,7 +57,8 @@ function openDatabase(filePath) {
       deal_id TEXT NOT NULL UNIQUE,
       data_json TEXT NOT NULL,
       created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      revision INTEGER NOT NULL DEFAULT 1
     );
     CREATE INDEX IF NOT EXISTS idx_deal_commissions_deal ON deal_commissions(deal_id);
 
@@ -70,7 +72,11 @@ function openDatabase(filePath) {
       revision INTEGER NOT NULL,
       payload_json TEXT NOT NULL,
       created_at TEXT NOT NULL,
-      synced_at TEXT
+      synced_at TEXT,
+      source_device_id TEXT,
+      entity_type TEXT,
+      base_revision INTEGER,
+      journal_version INTEGER NOT NULL DEFAULT 1
     );
   `);
 
@@ -182,6 +188,130 @@ function openDatabase(filePath) {
       INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
       VALUES (lower(hex(randomblob(16))),OLD.id,'delete',OLD.revision,
         json_object('id',OLD.id,'recordType',OLD.record_type,'data',json(OLD.data_json),'createdAt',OLD.created_at,'updatedAt',OLD.updated_at,'deletedAt',strftime('%Y-%m-%dT%H:%M:%fZ','now')),strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+    END;
+  `);
+
+  // Additive V2 journal migration. Existing events remain explicitly legacy/unknown.
+  const ensureColumn = (table, column, definition) => {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
+    if (!columns.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  };
+  const journalMigration = db.transaction(() => {
+    ensureColumn("sync_changes", "source_device_id", "TEXT");
+    ensureColumn("sync_changes", "entity_type", "TEXT");
+    ensureColumn("sync_changes", "base_revision", "INTEGER");
+    ensureColumn("sync_changes", "journal_version", "INTEGER NOT NULL DEFAULT 1");
+    ensureColumn("deal_commissions", "revision", "INTEGER NOT NULL DEFAULT 1");
+    ensureColumn("media_assets", "revision", "INTEGER NOT NULL DEFAULT 1");
+    db.prepare("UPDATE sync_changes SET journal_version=1 WHERE source_device_id IS NULL OR entity_type IS NULL OR base_revision IS NULL").run();
+    db.prepare("INSERT INTO app_metadata(key,value) VALUES('sync_journal_schema','2') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+  });
+  journalMigration();
+
+  // Replace legacy triggers only after the additive columns exist.
+  db.exec(`
+    DROP TRIGGER IF EXISTS commissions_sync_insert;
+    DROP TRIGGER IF EXISTS commissions_sync_update;
+    DROP TRIGGER IF EXISTS commissions_sync_delete;
+    DROP TRIGGER IF EXISTS finance_payments_sync_insert;
+    DROP TRIGGER IF EXISTS finance_payments_sync_delete;
+    DROP TRIGGER IF EXISTS media_assets_sync_insert;
+    DROP TRIGGER IF EXISTS media_assets_sync_update;
+    DROP TRIGGER IF EXISTS media_assets_sync_delete;
+    DROP TRIGGER IF EXISTS records_sync_insert;
+    DROP TRIGGER IF EXISTS records_sync_update;
+    DROP TRIGGER IF EXISTS records_sync_delete;
+
+    CREATE TRIGGER commissions_sync_insert AFTER INSERT ON deal_commissions
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version)
+      VALUES(lower(hex(randomblob(16))),NEW.id,'upsert',NEW.revision,
+        json_object('id',NEW.id,'dealId',NEW.deal_id,'data',json(NEW.data_json),'createdAt',NEW.created_at,'updatedAt',NEW.updated_at),
+        NEW.updated_at,(SELECT value FROM app_metadata WHERE key='sync_device_id'),'commission',0,2);
+    END;
+    CREATE TRIGGER commissions_sync_update AFTER UPDATE ON deal_commissions
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version)
+      VALUES(lower(hex(randomblob(16))),NEW.id,'upsert',NEW.revision,
+        json_object('id',NEW.id,'dealId',NEW.deal_id,'data',json(NEW.data_json),'createdAt',NEW.created_at,'updatedAt',NEW.updated_at),
+        NEW.updated_at,(SELECT value FROM app_metadata WHERE key='sync_device_id'),'commission',MAX(0,NEW.revision-1),2);
+    END;
+    CREATE TRIGGER commissions_sync_delete AFTER DELETE ON deal_commissions
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version)
+      VALUES(lower(hex(randomblob(16))),OLD.id,'delete',OLD.revision,
+        json_object('id',OLD.id,'dealId',OLD.deal_id,'data',json(OLD.data_json),'deletedAt',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        strftime('%Y-%m-%dT%H:%M:%fZ','now'),(SELECT value FROM app_metadata WHERE key='sync_device_id'),'commission',OLD.revision,2);
+    END;
+
+    CREATE TRIGGER finance_payments_sync_insert AFTER INSERT ON finance_payments
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version)
+      VALUES(lower(hex(randomblob(16))),NEW.id,'upsert',1,
+        json_object('id',NEW.id,'entryId',NEW.ledger_entry_id,'amount',NEW.amount,'paymentDate',NEW.payment_date,'paymentMethod',NEW.payment_method,'reference',NEW.reference,'notes',NEW.notes,'createdAt',NEW.created_at),
+        NEW.created_at,(SELECT value FROM app_metadata WHERE key='sync_device_id'),'finance_payment',0,2);
+    END;
+    CREATE TRIGGER finance_payments_sync_delete AFTER DELETE ON finance_payments
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version)
+      VALUES(lower(hex(randomblob(16))),OLD.id,'delete',1,
+        json_object('id',OLD.id,'entryId',OLD.ledger_entry_id,'deletedAt',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        strftime('%Y-%m-%dT%H:%M:%fZ','now'),(SELECT value FROM app_metadata WHERE key='sync_device_id'),'finance_payment',1,2);
+    END;
+
+    CREATE TRIGGER media_assets_sync_insert AFTER INSERT ON media_assets
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version)
+      VALUES(lower(hex(randomblob(16))),NEW.id,'upsert',NEW.revision,
+        json_object('id',NEW.id,'fileName',NEW.file_name,'storedName',NEW.stored_name,'mimeType',NEW.mime_type,'fileSize',NEW.file_size,'category',NEW.category,'description',NEW.description,'propertyId',NEW.property_id,'clientId',NEW.client_id,'dealId',NEW.deal_id,'createdAt',NEW.created_at,'deletedAt',NEW.deleted_at),
+        NEW.created_at,(SELECT value FROM app_metadata WHERE key='sync_device_id'),'media_asset',0,2);
+    END;
+    CREATE TRIGGER media_assets_sync_update AFTER UPDATE ON media_assets
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version)
+      VALUES(lower(hex(randomblob(16))),NEW.id,CASE WHEN NEW.deleted_at IS NULL THEN 'upsert' ELSE 'delete' END,NEW.revision,
+        json_object('id',NEW.id,'fileName',NEW.file_name,'storedName',NEW.stored_name,'mimeType',NEW.mime_type,'fileSize',NEW.file_size,'category',NEW.category,'description',NEW.description,'propertyId',NEW.property_id,'clientId',NEW.client_id,'dealId',NEW.deal_id,'createdAt',NEW.created_at,'deletedAt',NEW.deleted_at),
+        NEW.created_at,(SELECT value FROM app_metadata WHERE key='sync_device_id'),'media_asset',MAX(0,NEW.revision-1),2);
+    END;
+    CREATE TRIGGER media_assets_sync_delete AFTER DELETE ON media_assets
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version)
+      VALUES(lower(hex(randomblob(16))),OLD.id,'delete',OLD.revision,
+        json_object('id',OLD.id,'fileName',OLD.file_name,'storedName',OLD.stored_name,'mimeType',OLD.mime_type,'fileSize',OLD.file_size,'category',OLD.category,'description',OLD.description,'propertyId',OLD.property_id,'clientId',OLD.client_id,'dealId',OLD.deal_id,'deletedAt',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        strftime('%Y-%m-%dT%H:%M:%fZ','now'),(SELECT value FROM app_metadata WHERE key='sync_device_id'),'media_asset',OLD.revision,2);
+    END;
+
+    CREATE TRIGGER records_sync_insert AFTER INSERT ON records
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version)
+      VALUES(lower(hex(randomblob(16))),NEW.id,'upsert',NEW.revision,
+        json_object('id',NEW.id,'recordType',NEW.record_type,'data',json(NEW.data_json),'createdAt',NEW.created_at,'updatedAt',NEW.updated_at,'deletedAt',NEW.deleted_at),
+        NEW.updated_at,(SELECT value FROM app_metadata WHERE key='sync_device_id'),NEW.record_type,0,2);
+    END;
+    CREATE TRIGGER records_sync_update AFTER UPDATE ON records
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version)
+      VALUES(lower(hex(randomblob(16))),NEW.id,CASE WHEN NEW.deleted_at IS NULL THEN 'upsert' ELSE 'delete' END,NEW.revision,
+        json_object('id',NEW.id,'recordType',NEW.record_type,'data',json(NEW.data_json),'createdAt',NEW.created_at,'updatedAt',NEW.updated_at,'deletedAt',NEW.deleted_at),
+        NEW.updated_at,(SELECT value FROM app_metadata WHERE key='sync_device_id'),NEW.record_type,MAX(0,NEW.revision-1),2);
+    END;
+    CREATE TRIGGER records_sync_delete AFTER DELETE ON records
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at,source_device_id,entity_type,base_revision,journal_version)
+      VALUES(lower(hex(randomblob(16))),OLD.id,'delete',OLD.revision,
+        json_object('id',OLD.id,'recordType',OLD.record_type,'data',json(OLD.data_json),'createdAt',OLD.created_at,'updatedAt',OLD.updated_at,'deletedAt',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        strftime('%Y-%m-%dT%H:%M:%fZ','now'),(SELECT value FROM app_metadata WHERE key='sync_device_id'),OLD.record_type,OLD.revision,2);
     END;
   `);
 
@@ -527,7 +657,7 @@ function openDatabase(filePath) {
       }), receipts: old?.receipts || [], notes: String(input.notes || "").trim() };
       if (record.notes.length > 1500) throw new Error("Commission notes are too long.");
       db.prepare(`INSERT INTO deal_commissions(id,deal_id,data_json,created_at,updated_at) VALUES(?,?,?,?,?)
-        ON CONFLICT(deal_id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at`)
+        ON CONFLICT(deal_id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at, revision=deal_commissions.revision+1`)
         .run(id, dealId, JSON.stringify(record), existing?.created_at || now, now);
       return { id, dealId, ...record, createdAt: existing?.created_at || now, updatedAt: now };
     },
@@ -553,7 +683,7 @@ function openDatabase(filePath) {
       payer.receivedAmount = (Number(payer.receivedAmount || 0) + Number(amount)).toFixed(2).replace(/\.00$/, "");
       record.receipts = [...(record.receipts || []), receipt];
       const now = new Date().toISOString();
-      db.prepare("UPDATE deal_commissions SET data_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(record), now, commissionId);
+      db.prepare("UPDATE deal_commissions SET data_json = ?, updated_at = ?, revision = revision + 1 WHERE id = ?").run(JSON.stringify(record), now, commissionId);
       return { ...receipt, receivedAmount: payer.receivedAmount };
     },
     addCommissionPayout(input) {
@@ -747,7 +877,7 @@ function openDatabase(filePath) {
       return db.prepare("SELECT id,file_name AS fileName,stored_name AS storedName,file_path AS filePath,mime_type AS mimeType,file_size AS fileSize,category,description,property_id AS propertyId,client_id AS clientId,deal_id AS dealId FROM media_assets WHERE id=? AND deleted_at IS NULL").get(String(id));
     },
     deleteMediaAsset(id) {
-      const result = db.prepare("UPDATE media_assets SET deleted_at=? WHERE id=? AND deleted_at IS NULL").run(new Date().toISOString(),String(id));
+      const result = db.prepare("UPDATE media_assets SET deleted_at=?, revision=revision+1 WHERE id=? AND deleted_at IS NULL").run(new Date().toISOString(),String(id));
       if (!result.changes) throw new Error("This file could not be found or is already removed.");
       return {success:true};
     },
