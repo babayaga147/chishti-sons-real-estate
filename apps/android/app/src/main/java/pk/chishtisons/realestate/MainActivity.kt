@@ -30,7 +30,9 @@ import androidx.compose.ui.unit.sp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { ChishtiApp() }
+        val database = AppDatabase(applicationContext)
+        database.writableDatabase // Create and validate the local database on first launch.
+        setContent { ChishtiApp(database) }
     }
 }
 
@@ -39,7 +41,7 @@ private val Teal = Color(0xFF168C83)
 private val Muted = Color(0xFF718096)
 
 @Composable
-private fun ChishtiApp() {
+private fun ChishtiApp(database: AppDatabase) {
     MaterialTheme(colorScheme = lightColorScheme(
         primary = Navy,
         secondary = Teal,
@@ -75,11 +77,11 @@ private fun ChishtiApp() {
                 }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ModuleCard("Properties", "Property listings and availability", "0")
-                        ModuleCard("Clients", "Buyers, sellers, landlords and tenants", "0")
-                        ModuleCard("Deals", "Sales, rentals and deal progress", "0")
-                        ModuleCard("Finance", "Manual income, expenses and payments", "0")
-                        ModuleCard("Meetings", "Visits, calls and follow-ups", "0")
+                        ModuleCard("Properties", "Property listings and availability", database.activeRecordCount("property").toString())
+                        ModuleCard("Clients", "Buyers, sellers, landlords and tenants", database.activeRecordCount("contact").toString())
+                        ModuleCard("Deals", "Sales, rentals and deal progress", database.activeRecordCount("deal").toString())
+                        ModuleCard("Finance", "Manual income, expenses and payments", database.activeRecordCount("ledger_entry").toString())
+                        ModuleCard("Meetings", "Visits, calls and follow-ups", database.activeRecordCount("meeting").toString())
                         ModuleCard("Documents & Media", "Photos, videos and documents", "0")
                     }
                 }
