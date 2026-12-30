@@ -167,6 +167,12 @@ class LocalSyncServer {
     return this.server ? { state: "listening", address: this.address, port: PORT } : { state: "stopped" };
   }
 
+  listPendingPairRequests() {
+    return [...this.pending.values()]
+      .filter(item => item.status === "pending" && Date.now() - item.createdAt <= 5 * 60 * 1000)
+      .map(({ requestId, deviceId, deviceName, platform }) => ({ requestId, deviceId, deviceName, platform }));
+  }
+
   rejectPairing(requestId) {
     const request = this.pending.get(String(requestId));
     if (!request) throw new Error("This pairing request has expired.");
