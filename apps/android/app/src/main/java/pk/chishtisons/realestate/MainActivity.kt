@@ -14,6 +14,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -199,6 +200,8 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
 
 @Composable
 private fun DashboardScreen(database: AppDatabase, refresh: Int, modifier: Modifier, onOpen: (String) -> Unit) {
+    var smoothMotion by remember { mutableStateOf(true) }
+    var compactCards by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
@@ -212,11 +215,32 @@ private fun DashboardScreen(database: AppDatabase, refresh: Int, modifier: Modif
                     }
                 }
             }
+            item {
+                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                Text("Smooth motion", color = Navy, fontWeight = FontWeight.SemiBold)
+                                Text("Animated interface feedback", color = Muted, fontSize = 11.sp)
+                            }
+                            Switch(checked = smoothMotion, onCheckedChange = { smoothMotion = it })
+                        }
+                        HorizontalDivider(color = Color(0xFFE8EDF2))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                Text("Compact cards", color = Navy, fontWeight = FontWeight.SemiBold)
+                                Text("Adjust dashboard spacing", color = Muted, fontSize = 11.sp)
+                            }
+                            Switch(checked = compactCards, onCheckedChange = { compactCards = it })
+                        }
+                    }
+                }
+            }
             item { Text("WORKSPACE MODULES", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             items(moduleTypes.keys.toList()) { module ->
                 Card(onClick = { onOpen(module) }, modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row((if (smoothMotion) Modifier.animateContentSize() else Modifier).padding(if (compactCards) 11.dp else 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text(module, color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             Text(moduleDescriptions[module] ?: "", color = Muted, fontSize = 12.sp)
