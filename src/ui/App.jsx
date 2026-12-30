@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import ClientsPage from "./Clients.jsx";
 import DealsPage from "./Deals.jsx";
+import SettingsPage from "./Settings.jsx";
 import {
   LayoutDashboard, Building2, Users, Handshake, Wallet,
   CalendarDays, Images, RefreshCw, Settings, Search,
@@ -283,7 +284,7 @@ export default function App() {
             </article>)}
           </section> : <section className="properties-empty"><div className="empty-illustration"><Building2 size={27}/></div><h2>{properties.length ? "No matching properties" : "Your property portfolio starts here"}</h2><p>{properties.length ? "Try another search term or filter." : "Add your first property to start building your portfolio."}</p>{!properties.length && <button className="outline-button" onClick={openNewProperty}><Plus size={16}/> Add first property</button>}</section>}
           <div className="module-footnote"><ShieldCheck size={15}/> Property records are saved locally on this Windows device.</div>
-        </> : active === "Deals" ? <DealsPage deals={deals} properties={properties} clients={clients} onSave={saveDeal} onArchive={archiveDeal}/> : active === "Overview" ? <>
+        </> : active === "Deals" ? <DealsPage deals={deals} properties={properties} clients={clients} onSave={saveDeal} onArchive={archiveDeal}/> : active === "Settings" ? <SettingsPage/> : active === "Overview" ? <>
           <section className="welcome-row">
             <div><div className="eyebrow">YOUR BUSINESS, IN ONE PLACE</div><h1>Good to see you.</h1><p>Manage your properties, clients and business with clarity.</p></div>
             <button className="primary-button" onClick={() => setActive("Properties")}><Plus size={17}/> Add a property</button>
