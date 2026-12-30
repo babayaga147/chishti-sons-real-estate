@@ -304,7 +304,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         })
         val nextRevision = currentRevision + 1
         db.execSQL("UPDATE records SET data_json=?,revision=?,updated_at=? WHERE id=?",
-            arrayOf(row.toString(), nextRevision, now, entryId))
+            arrayOf<Any?>(row.toString(), nextRevision, now, entryId))
         val payload = JSONObject().apply {
             put("id", entryId); put("recordType", "ledger_entry"); put("data", row)
             put("updatedAt", now); put("deletedAt", JSONObject.NULL)
