@@ -30,6 +30,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   database = openDatabase(path.join(app.getPath("userData"), "chishti-v3.sqlite"));
+  ipcMain.handle("settings:app-info:get", () => ({ appVersion: app.getVersion(), deviceName: require("node:os").hostname(), platform: process.platform, database: "Connected", dataMode: "Local-only", databasePath: path.join(app.getPath("userData"), "chishti-v3.sqlite") }));
   ipcMain.handle("settings:business-profile:get", () => database.getBusinessProfile());
   ipcMain.handle("settings:business-profile:save", (_event, input) => database.saveBusinessProfile(input));
   ipcMain.handle("app:status", () => ({
