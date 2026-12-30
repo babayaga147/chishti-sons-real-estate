@@ -18,6 +18,10 @@ export default function SettingsPage() {
   const [syncActivity, setSyncActivity] = useState([]);
   const [syncRefreshing, setSyncRefreshing] = useState(false);
   const [syncError, setSyncError] = useState("");
+  const [pairingInfo, setPairingInfo] = useState(null);
+  const [pairRequest, setPairRequest] = useState(null);
+  const [pairBusy, setPairBusy] = useState(false);
+  const [pairError, setPairError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -50,6 +54,40 @@ export default function SettingsPage() {
     } finally {
       setSyncRefreshing(false);
     }
+  };
+
+  useEffect(() => {
+    if (!window.chishti?.onSyncPairRequest) return;
+    return window.chishti.onSyncPairRequest(request => setPairRequest(request));
+  }, []);
+
+  const startPairing = async () => {
+    setPairBusy(true); setPairError("");
+    try {
+      const result = await window.chishti.startSyncPairing();
+      setPairingInfo(result);
+      await refreshSyncActivity();
+    } catch (err) { setPairError(err.message || "Could not start secure Wi-Fi pairing."); }
+    finally { setPairBusy(false); }
+  };
+
+  const stopPairing = async () => {
+    setPairBusy(true); setPairError("");
+    try { await window.chishti.stopSyncTransport(); setPairingInfo(null); }
+    catch (err) { setPairError(err.message || "Could not stop the sync service."); }
+    finally { setPairBusy(false); }
+  };
+
+  const decidePairing = async approved => {
+    if (!pairRequest) return;
+    setPairBusy(true); setPairError("");
+    try {
+      if (approved) await window.chishti.approveSyncPairing(pairRequest.requestId);
+      else await window.chishti.rejectSyncPairing(pairRequest.requestId);
+      setPairRequest(null);
+      await refreshSyncActivity();
+    } catch (err) { setPairError(err.message || "Could not process the pairing request."); }
+    finally { setPairBusy(false); }
   };
 
   const change = key => event => { setProfile(current => ({ ...current, [key]: event.target.value })); setMessage(""); setError(""); };
@@ -129,7 +167,26 @@ export default function SettingsPage() {
             <div><small>Paired devices</small><b>{syncStatus?.pairedDevices ?? 0}</b></div>
             <div><small>Open conflicts</small><b>{syncStatus?.openConflicts ?? 0}</b></div>
           </div>
-          <div className="sync-next-note"><Smartphone size={16}/><span><b>Pairing and Wi-Fi transfer are not enabled yet.</b><small>This stage records changes to core business records locally. No data is sent over the network, and nothing is uploaded to a cloud service.</small></span></div>
+          <div className="sync-next-note"><Smartphone size={16}/><span><b>Private Wi-Fi sync service</b><small>Starts an encrypted HTTPS listener on this PC's private Wi-Fi IPv4 address. Pairing requires the one-time code and your approval here. Only paired devices can exchange records.</small></span></div>
+          <div className="backup-actions">
+            <button className="primary-button" type="button" onClick={startPairing} disabled={pairBusy}>{pairBusy ? "Please wait…" : pairingInfo ? "Restart pairing" : "Start secure pairing"}</button>
+            {pairingInfo && <button className="outline-button" type="button" onClick={stopPairing} disabled={pairBusy}>Stop sync service</button>}
+          </div>
+          {pairError && <div className="form-error" role="alert">{pairError}</div>}
+          {pairingInfo && <div className="settings-success" role="status">
+            <b>Pairing invitation ready — expires in 2 minutes</b>
+            <p>PC address: <code>{pairingInfo.host}:{pairingInfo.port}</code></p>
+            <p>One-time code: <code>{pairingInfo.pairingCode}</code></p>
+            <p>Certificate SHA-256: <code>{pairingInfo.certificateSha256}</code></p>
+            <small>Enter these details on the Android app. The code is single-use; never share it outside your local Wi-Fi.</small>
+          </div>}
+          {pairRequest && <div className="backup-explainer">
+            <Smartphone size={18}/><p><b>Android device requesting access: {pairRequest.deviceName}</b><br/>Device ID: {pairRequest.deviceId}<br/>Approve only if this is your phone.</p>
+            <div className="backup-actions">
+              <button className="primary-button" type="button" onClick={() => decidePairing(true)} disabled={pairBusy}>Approve device</button>
+              <button className="outline-button" type="button" onClick={() => decidePairing(false)} disabled={pairBusy}>Reject</button>
+            </div>
+          </div>}
           <div className="sync-activity-head"><div><b>Recent local changes</b><small>Only change type and time are shown here. Record contents stay private.</small></div><button className="outline-button" type="button" onClick={refreshSyncActivity} disabled={syncRefreshing}><RefreshCw size={14}/>{syncRefreshing ? "Refreshing…" : "Refresh"}</button></div>
           {syncError && <div className="form-error" role="alert">{syncError}</div>}
           {syncActivity.length ? <div className="sync-activity-list">{syncActivity.map(item=><div className="sync-activity-row" key={item.changeId}><span className={item.operation === "delete" ? "sync-operation-delete" : "sync-operation-upsert"}>{item.operation === "delete" ? "Delete" : "Change"}</span><b>{item.entityType}</b><time>{new Date(item.createdAt).toLocaleString()}</time></div>)}</div> : <p className="settings-hint">No journalled changes yet. Create or edit a test record, then refresh this list.</p>}
