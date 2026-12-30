@@ -36,7 +36,7 @@ function checkMonthlyPaymentReminder() {
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const due = database.listLedgerEntries().filter(entry =>
     entry.transactionType === "Expense" &&
-    (entry.paymentStatus || "Paid") === "Unpaid" &&
+    (entry.paymentStatus || "Paid") !== "Paid" &&
     entry.dueDate &&
     entry.dueDate >= today
   );
