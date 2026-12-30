@@ -139,7 +139,7 @@ export default function SettingsPage() {
   };
 
   const importLegacyBackup = async () => {
-    const confirmed = window.confirm("Importing the previous app backup will replace the current V3 business records (clients, properties, deals, finance entries and meetings). A separate SQLite safety backup will be created first. Your business profile, device identity, sync pairing and sync history will be preserved. Continue?");
+    const confirmed = window.confirm("Importing the previous app backup will replace the current V3 business records (clients, properties, deals, finance entries, meetings and current commission breakdowns). A separate SQLite safety backup will be created first. Your business profile, device identity, sync pairing and sync history will be preserved. Continue?");
     if (!confirmed) return;
     setLegacyBusy(true); setLegacyMessage(""); setLegacyError("");
     try {
@@ -237,7 +237,7 @@ export default function SettingsPage() {
         </section>
         <section className="panel settings-device-panel backup-panel">
           <div className="panel-heading"><div><h2>Import previous app data</h2><p>Move your old JSON records into Chishti & Sons Real Estate V3.</p></div><Upload size={18}/></div>
-          <div className="backup-explainer"><Database size={18}/><p><b>One-time migration:</b> imports clients, properties, deals and finance ledger entries. Existing V3 business records are replaced in one database transaction. A separate SQLite safety backup is created automatically first. Your business profile, Windows device identity, paired devices and sync history are kept. Legacy source fields are retained with imported records.</p></div>
+          <div className="backup-explainer"><Database size={18}/><p><b>One-time migration:</b> imports clients, properties, deals and finance ledger entries. Existing V3 business records and current commission breakdowns are replaced in one database transaction. Legacy commission fields remain preserved inside the imported deal records. A separate SQLite safety backup is created automatically first. Your business profile, Windows device identity, paired devices and sync history are kept. Legacy source fields are retained with imported records.</p></div>
           <div className="backup-actions"><button className="primary-button" type="button" onClick={importLegacyBackup} disabled={legacyBusy}>{legacyBusy ? "Importing…" : "Import old JSON backup"}</button></div>
           {legacyMessage && <div className="settings-success" role="status">{legacyMessage}</div>}
           {legacyError && <div className="form-error" role="alert">{legacyError}</div>}
