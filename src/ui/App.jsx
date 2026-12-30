@@ -128,7 +128,8 @@ export default function App() {
       window.chishti.listProperties(),
       window.chishti.listClients(),
       window.chishti.listDeals(),
-      window.chishti.listFinanceEntries()
+      window.chishti.listFinanceEntries(),
+      window.chishti.listDealCommissions()
     ]);
     setStatus(nextStatus);
     setSummary(nextSummary);
