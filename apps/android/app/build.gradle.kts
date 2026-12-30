@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "pk.chishtisons.realestate"
     compileSdk = 37
+    compileSdkMinor = 0
 
     defaultConfig {
         applicationId = "pk.chishtisons.realestate"
