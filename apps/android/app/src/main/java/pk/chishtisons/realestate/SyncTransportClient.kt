@@ -29,13 +29,13 @@ object SyncTransportClient {
         host: String,
         port: Int,
         certificateSha256: String,
-        bearerToken: String,
+        bearerToken: String?,
         path: String,
         body: JSONObject
     ): JSONObject {
         require(port in 1..65535) { "Invalid sync service port." }
         require(path.matches(Regex("/v1/[a-zA-Z0-9/_-]{1,100}"))) { "Invalid sync endpoint." }
-        require(bearerToken.length in 32..512) { "Invalid paired-device credential." }
+        if (bearerToken != null) require(bearerToken.length in 32..512) { "Invalid paired-device credential." }
         val address = parsePrivateAddress(host)
         val expectedPin = normalizeFingerprint(certificateSha256)
         val payload = body.toString().toByteArray(Charsets.UTF_8)
@@ -73,7 +73,7 @@ object SyncTransportClient {
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("Authorization", "Bearer $bearerToken")
+            if (bearerToken != null) setRequestProperty("Authorization", "Bearer $bearerToken")
             setFixedLengthStreamingMode(payload.size)
         }
 
