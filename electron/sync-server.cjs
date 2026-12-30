@@ -59,6 +59,7 @@ class LocalSyncServer {
     this.server = null;
     this.pairingCode = null;
     this.pairingExpiresAt = 0;
+    this.pairingAttempts = 0;
     this.pending = new Map();
     this.peers = new Map();
     this.usedRequests = new Map();
@@ -139,6 +140,7 @@ class LocalSyncServer {
     this.address = address;
     this.pairingCode = String(crypto.randomInt(10000000, 100000000));
     this.pairingExpiresAt = Date.now() + CODE_TTL_MS;
+    this.pairingAttempts = 0;
     return {
       host: address,
       port: PORT,
@@ -152,6 +154,7 @@ class LocalSyncServer {
   async stop() {
     this.pairingCode = null;
     this.pairingExpiresAt = 0;
+    this.pairingAttempts = 0;
     this.pending.clear();
     if (!this.server) return;
     const server = this.server;
@@ -250,9 +253,13 @@ class LocalSyncServer {
     const body = await readJson(request);
 
     if (url.pathname === "/v1/pair/request") {
+      this.pairingAttempts++;
+      if (this.pairingAttempts > 10) {
+        return this.send(response, 429, { protocolVersion: 1, error: "Too many pairing attempts. Start a new invitation." });
+      }
       const suppliedCode = Buffer.from(String(body.pairingCode || ""));
       const expectedCode = Buffer.from(this.pairingCode || "");
-      if (!this.pairingCode || Date.now() > this.pairingExpiresAt ||
+      if (body.protocolVersion !== PROTOCOL_VERSION || !this.pairingCode || Date.now() > this.pairingExpiresAt ||
           suppliedCode.length !== expectedCode.length ||
           !crypto.timingSafeEqual(suppliedCode, expectedCode)) {
         return this.send(response, 403, { protocolVersion: 1, error: "Pairing code is invalid or expired." });
@@ -271,6 +278,7 @@ class LocalSyncServer {
     }
 
     if (url.pathname === "/v1/pair/status") {
+      if (body.protocolVersion !== PROTOCOL_VERSION) return this.send(response, 400, { protocolVersion: 1, error: "Unsupported pairing protocol." });
       const item = this.pending.get(String(body.requestId || ""));
       if (!item || Date.now() - item.createdAt > 5 * 60 * 1000) {
         return this.send(response, 404, { protocolVersion: 1, status: "expired" });
