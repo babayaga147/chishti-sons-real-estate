@@ -15,6 +15,8 @@ export default function SettingsPage() {
   const [backupError, setBackupError] = useState("");
   const [syncInfo, setSyncInfo] = useState(null);
   const [syncStatus, setSyncStatus] = useState(null);
+  const [syncActivity, setSyncActivity] = useState([]);
+  const [syncRefreshing, setSyncRefreshing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -27,9 +29,26 @@ export default function SettingsPage() {
       .catch(err => { if (active) setError(err.message || "Could not load business profile."); })
       .finally(() => { if (active) setLoading(false); });
     window.chishti.getAppInfo?.().then(value => { if (active) setAppInfo(value); }).catch(() => {});
-    Promise.all([window.chishti.getSyncDeviceInfo?.(),window.chishti.getSyncStatus?.()]).then(([device,status])=>{if(active){setSyncInfo(device);setSyncStatus(status);}}).catch(()=>{});
+    Promise.all([window.chishti.getSyncDeviceInfo?.(),window.chishti.getSyncStatus?.(),window.chishti.listSyncActivity?.()]).then(([device,status,activity])=>{if(active){setSyncInfo(device);setSyncStatus(status);setSyncActivity(Array.isArray(activity)?activity:[]);}}).catch(()=>{});
     return () => { active = false; };
   }, []);
+
+  const refreshSyncActivity = async () => {
+    if (!window.chishti?.getSyncStatus) return;
+    setSyncRefreshing(true);
+    try {
+      const [status, activity] = await Promise.all([
+        window.chishti.getSyncStatus(),
+        window.chishti.listSyncActivity?.() || Promise.resolve([])
+      ]);
+      setSyncStatus(status);
+      setSyncActivity(Array.isArray(activity) ? activity : []);
+    } catch (err) {
+      setBackupError(err.message || "Could not refresh sync activity.");
+    } finally {
+      setSyncRefreshing(false);
+    }
+  };
 
   const change = key => event => { setProfile(current => ({ ...current, [key]: event.target.value })); setMessage(""); setError(""); };
   const save = async event => {
@@ -108,6 +127,8 @@ export default function SettingsPage() {
             <div><small>Open conflicts</small><b>{syncStatus?.openConflicts ?? 0}</b></div>
           </div>
           <div className="sync-next-note"><Smartphone size={16}/><span><b>Pairing and Wi-Fi transfer are not enabled yet.</b><small>This stage records changes to core business records locally. No data is sent over the network, and nothing is uploaded to a cloud service.</small></span></div>
+          <div className="sync-activity-head"><div><b>Recent local changes</b><small>Only change type and time are shown here. Record contents stay private.</small></div><button className="outline-button" type="button" onClick={refreshSyncActivity} disabled={syncRefreshing}><RefreshCw size={14}/>{syncRefreshing ? "Refreshing…" : "Refresh"}</button></div>
+          {syncActivity.length ? <div className="sync-activity-list">{syncActivity.map(item=><div className="sync-activity-row" key={item.changeId}><span className={item.operation === "delete" ? "sync-operation-delete" : "sync-operation-upsert"}>{item.operation === "delete" ? "Delete" : "Change"}</span><b>{item.entityType}</b><time>{new Date(item.createdAt).toLocaleString()}</time></div>)}</div> : <p className="settings-hint">No journalled changes yet. Create or edit a test record, then refresh this list.</p>}
         </section>
         <section className="panel settings-device-panel backup-panel">
           <div className="panel-heading"><div><h2>Backup & restore</h2><p>Protect your V3 records with a separate database backup.</p></div><ShieldCheck size={18}/></div>
