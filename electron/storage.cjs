@@ -465,7 +465,7 @@ function openDatabase(filePath) {
         c.payload_json AS payloadJson,c.created_at AS createdAt,c.source_device_id AS sourceDeviceId,
         c.entity_type AS entityType,c.base_revision AS baseRevision,c.journal_version AS journalVersion
         FROM sync_changes c LEFT JOIN sync_peer_ack a ON a.change_id=c.change_id AND a.peer_device_id=?
-        WHERE a.change_id IS NULL AND c.journal_version=2 AND c.source_device_id=?
+        WHERE a.change_id IS NULL AND c.journal_version=2 AND c.entity_type IN ('contact','property','deal','ledger_entry','meeting') AND c.source_device_id=?
         ORDER BY c.created_at,c.change_id LIMIT ?`).all(peerId,own,safe).map(r=>({...r,payload:JSON.parse(r.payloadJson)}));
     },
     acknowledgeSyncChangesForPeer(peerId, changeIds) {
