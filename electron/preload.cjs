@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("chishti", {
   listSyncActivity: () => ipcRenderer.invoke("sync:activity"),
   startSyncPairing: () => ipcRenderer.invoke("sync:pair:start"),
   approveSyncPairing: requestId => ipcRenderer.invoke("sync:pair:approve", requestId),
+  listPendingSyncPairRequests: () => ipcRenderer.invoke("sync:pair:pending"),
   rejectSyncPairing: requestId => ipcRenderer.invoke("sync:pair:reject", requestId),
   listSyncPeers: () => ipcRenderer.invoke("sync:peers"),
   revokeSyncPeer: deviceId => ipcRenderer.invoke("sync:peer:revoke", deviceId),
