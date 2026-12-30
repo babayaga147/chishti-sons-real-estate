@@ -1,7 +1,23 @@
 # Sync Protocol V1 — Design and Safety Contract
 
 ## Status
-Design specification only. No network listener, pairing, QR code, or data transfer is enabled. The current desktop app remains local-only.
+Implementation is in progress on the isolated `feature-lan-sync-transport` branch and is not merged into `main`.
+
+Implemented in this branch:
+- Windows HTTPS listener bound to a private IPv4 LAN interface, using a self-signed certificate whose private key is protected by Electron safeStorage.
+- Eight-digit, single-use pairing invitation with a two-minute expiry and attempt limiting.
+- Explicit approval on Windows and a separate confirmation on Android.
+- Android certificate SHA-256 pinning, private-LAN IPv4 restriction, and Android Keystore AES-GCM credential storage.
+- Authenticated, replay-checked push, pull, acknowledgement, and pairing-revocation endpoints.
+- Bounded bidirectional batches, per-peer acknowledgements, duplicate-safe application, and conflict preservation.
+- Synthetic Windows server/storage tests and an Android APK build workflow.
+
+Not yet verified:
+- Physical Windows-PC-to-Android Wi-Fi pairing and transfer on real devices.
+- Interrupted-transfer and process-crash recovery on real devices.
+- Conflict review/resolution UI.
+
+V1 transport is deliberately restricted to contacts, properties, deals, ledger entries, and meetings. Commission sidecars, finance-payment history, media metadata/bytes, and business-profile settings are not transferred in this milestone. Unsupported journal entities remain local and are not sent by the V1 transport. The current desktop app remains local-only.
 
 ## Goals
 - Pair Windows desktop and native Android only when the user approves on both devices.
