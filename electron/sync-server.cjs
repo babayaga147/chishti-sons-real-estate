@@ -210,6 +210,9 @@ class LocalSyncServer {
     if (!id) throw new Error("Invalid paired device.");
     const result = this.database.revokeTrustedSyncPeer(id);
     this.peers.delete(id);
+    for (const [requestId, request] of this.pending) {
+      if (request.deviceId === id) this.pending.delete(requestId);
+    }
     await this.savePeers();
     return result;
   }
