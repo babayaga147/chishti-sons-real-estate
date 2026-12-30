@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld("chishti", {
   saveDeal: deal => ipcRenderer.invoke("deals:save", deal),
   archiveDeal: id => ipcRenderer.invoke("deals:archive", id),
   listFinanceEntries: () => ipcRenderer.invoke("finance:list"),
+  listFinancePayments: id => ipcRenderer.invoke("finance:payments:list", id),
+  addFinancePayment: payment => ipcRenderer.invoke("finance:payments:add", payment),
   saveFinanceEntry: entry => ipcRenderer.invoke("finance:save", entry),
   archiveFinanceEntry: id => ipcRenderer.invoke("finance:archive", id),
   deleteFinanceEntry: id => ipcRenderer.invoke("finance:delete", id)
