@@ -306,7 +306,13 @@ function openDatabase(filePath) {
       const existing = db.prepare("SELECT id, created_at FROM deal_commissions WHERE deal_id = ?").get(dealId);
       const id = existing?.id || randomUUID();
       const old = existing ? JSON.parse(db.prepare("SELECT data_json FROM deal_commissions WHERE id = ?").get(id).data_json) : null;
-      const record = { method, rate, payers: payers.map((p,i) => ({...p, receivedAmount: old?.payers?.[i]?.receivedAmount || p.receivedAmount})), agents, receipts: old?.receipts || [], notes: String(input.notes || "").trim() };
+      if (old?.receipts?.length && old.payers.map(p => p.role).join("|") !== payers.map(p => p.role).join("|"))
+        throw new Error("Payer roles and order cannot be changed after receipts have been recorded. Keep the original payer rows to protect receipt history.");
+      const record = { method, rate, payers: payers.map((p,i) => {
+        const receivedAmount = old?.payers?.[i]?.receivedAmount || p.receivedAmount;
+        if (Number(receivedAmount) > Number(p.amount)) throw new Error("An agreed payer amount cannot be lower than receipts already recorded.");
+        return {...p, receivedAmount};
+      }), agents, receipts: old?.receipts || [], notes: String(input.notes || "").trim() };
       if (record.notes.length > 1500) throw new Error("Commission notes are too long.");
       db.prepare(`INSERT INTO deal_commissions(id,deal_id,data_json,created_at,updated_at) VALUES(?,?,?,?,?)
         ON CONFLICT(deal_id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at`)
