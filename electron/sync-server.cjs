@@ -267,7 +267,6 @@ class LocalSyncServer {
         return this.send(response, 404, { protocolVersion: 1, status: "expired" });
       }
       if (item.status === "approved") {
-        this.pending.delete(item.requestId);
         return this.send(response, 200, {
           protocolVersion: 1, status: "approved", bearerToken: item.token,
           desktopDeviceId: this.database.getSyncDeviceInfo().deviceId,
@@ -281,6 +280,16 @@ class LocalSyncServer {
     if (!peer) return this.send(response, 401, { protocolVersion: 1, error: "Paired-device authentication required." });
     this.checkEnvelope(body, peer);
 
+    if (url.pathname === "/v1/pair/complete") {
+      const requestId = String(body.pairRequestId || "");
+      const item = this.pending.get(requestId);
+      if (!item || item.deviceId !== peer.deviceId) {
+        return this.send(response, 404, { protocolVersion: 1, error: "Pairing confirmation was not found." });
+      }
+      this.pending.delete(requestId);
+      return this.send(response, 200, { protocolVersion: 1, completed: true });
+    }
+
     if (url.pathname === "/v1/sync/push") {
       if (!Array.isArray(body.changes) || body.changes.length > 200) {
         return this.send(response, 400, { protocolVersion: 1, error: "Invalid change page." });
@@ -288,6 +297,9 @@ class LocalSyncServer {
       const acceptedChangeIds = [];
       const outcomes = [];
       for (const change of body.changes) {
+        if (change?.sourceDeviceId !== peer.deviceId) {
+          return this.send(response, 403, { protocolVersion: 1, error: "A paired device cannot submit changes for another device." });
+        }
         const result = this.database.applyIncomingRecordChange(change);
         acceptedChangeIds.push(change.changeId);
         outcomes.push({ changeId: change.changeId, result });
