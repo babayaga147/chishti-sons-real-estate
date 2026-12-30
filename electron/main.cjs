@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, Notification } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs/promises");
 const Database = require("better-sqlite3");
@@ -26,6 +26,26 @@ function createWindow() {
   });
   if (app.isPackaged) mainWindow.loadFile(path.join(__dirname, "../dist/index.html"));
   else mainWindow.loadURL("http://127.0.0.1:5173");
+}
+
+function checkMonthlyPaymentReminder() {
+  const now = new Date();
+  if (now.getDate() !== 5) return;
+  const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  if (database.getMonthlyReminderMonth() === monthKey) return;
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const due = database.listLedgerEntries().filter(entry =>
+    entry.transactionType === "Expense" &&
+    (entry.paymentStatus || "Paid") === "Unpaid" &&
+    entry.dueDate &&
+    entry.dueDate >= today
+  );
+  if (!due.length || !Notification.isSupported()) return;
+  new Notification({
+    title: "Chishti & Sons — Monthly payment reminder",
+    body: `You have ${due.length} upcoming unpaid payment(s). Open Finance to review them.`
+  }).show();
+  database.setMonthlyReminderMonth(monthKey);
 }
 
 async function createDatabaseBackup() {
@@ -106,6 +126,8 @@ app.whenReady().then(() => {
   ipcMain.handle("properties:save", (_event, input) => database.saveProperty(input));
   ipcMain.handle("properties:archive", (_event, id) => database.archiveProperty(id));
   createWindow();
+  checkMonthlyPaymentReminder();
+  setInterval(checkMonthlyPaymentReminder, 60 * 1000);
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on("before-quit", () => database?.close());
