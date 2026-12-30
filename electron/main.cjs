@@ -1,9 +1,13 @@
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog } = require("electron");
 const path = require("node:path");
+const fs = require("node:fs/promises");
+const Database = require("better-sqlite3");
 const { openDatabase } = require("./storage.cjs");
 
 let mainWindow;
 let database;
+const databasePath = () => path.join(app.getPath("userData"), "chishti-v3.sqlite");
+const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -20,24 +24,75 @@ function createWindow() {
       sandbox: true
     }
   });
+  if (app.isPackaged) mainWindow.loadFile(path.join(__dirname, "../dist/index.html"));
+  else mainWindow.loadURL("http://127.0.0.1:5173");
+}
 
-  if (app.isPackaged) {
-    mainWindow.loadFile(path.join(__dirname, "../dist/index.html"));
-  } else {
-    mainWindow.loadURL("http://127.0.0.1:5173");
+async function createDatabaseBackup() {
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: "Create a database backup",
+    defaultPath: path.join(app.getPath("documents"), `Chishti-Real-Estate-V3-${stamp()}.sqlite`),
+    filters: [{ name: "SQLite database backup", extensions: ["sqlite"] }]
+  });
+  if (canceled || !filePath) return { canceled: true };
+  await database.pragma("wal_checkpoint(FULL)");
+  await database.backup(filePath);
+  return { success: true, filePath };
+}
+
+async function restoreDatabaseBackup() {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: "Select a V3 SQLite backup",
+    properties: ["openFile"],
+    filters: [{ name: "SQLite database backup", extensions: ["sqlite", "db"] }]
+  });
+  if (canceled || !filePaths?.[0]) return { canceled: true };
+  const sourcePath = filePaths[0];
+  if (path.resolve(sourcePath) === path.resolve(databasePath())) throw new Error("Choose a separate backup file, not the currently open database.");
+
+  const checkDb = new Database(sourcePath, { readonly: true, fileMustExist: true });
+  try {
+    const integrity = checkDb.pragma("integrity_check", { simple: true });
+    const required = checkDb.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('app_metadata','records')").all().map(row => row.name);
+    if (integrity !== "ok" || required.length !== 2) throw new Error("This file is not a valid Chishti Real Estate V3 database backup.");
+  } finally {
+    checkDb.close();
   }
+
+  const activePath = databasePath();
+  const safetyPath = path.join(app.getPath("userData"), `chishti-v3-before-restore-${stamp()}.sqlite`);
+  const stagedPath = path.join(app.getPath("userData"), `chishti-v3-restore-staged-${stamp()}.sqlite`);
+  await database.pragma("wal_checkpoint(FULL)");
+  await database.backup(safetyPath);
+  await fs.copyFile(sourcePath, stagedPath);
+  database.close();
+  let movedCurrent = false;
+  try {
+    await fs.rename(activePath, `${activePath}.pre-restore-${stamp()}`);
+    movedCurrent = true;
+    await fs.rename(stagedPath, activePath);
+    database = openDatabase(activePath);
+  } catch (error) {
+    try { if (database?.open) database.close(); } catch {}
+    if (movedCurrent) {
+      const entries = await fs.readdir(app.getPath("userData"));
+      const oldName = entries.find(name => name.startsWith("chishti-v3.sqlite.pre-restore-"));
+      if (oldName) await fs.rename(path.join(app.getPath("userData"), oldName), activePath);
+    }
+    database = openDatabase(activePath);
+    throw new Error(`Restore was not completed. The previous database was preserved. ${error.message}`);
+  }
+  return { success: true, safetyPath };
 }
 
 app.whenReady().then(() => {
-  database = openDatabase(path.join(app.getPath("userData"), "chishti-v3.sqlite"));
-  ipcMain.handle("settings:app-info:get", () => ({ appVersion: app.getVersion(), deviceName: require("node:os").hostname(), platform: process.platform, database: "Connected", dataMode: "Local-only", databasePath: path.join(app.getPath("userData"), "chishti-v3.sqlite") }));
+  database = openDatabase(databasePath());
+  ipcMain.handle("backup:create", () => createDatabaseBackup());
+  ipcMain.handle("backup:restore", () => restoreDatabaseBackup());
+  ipcMain.handle("settings:app-info:get", () => ({ appVersion: app.getVersion(), deviceName: require("node:os").hostname(), platform: process.platform, database: "Connected", dataMode: "Local-only", databasePath: databasePath() }));
   ipcMain.handle("settings:business-profile:get", () => database.getBusinessProfile());
   ipcMain.handle("settings:business-profile:save", (_event, input) => database.saveBusinessProfile(input));
-  ipcMain.handle("app:status", () => ({
-    appVersion: app.getVersion(),
-    database: "connected",
-    dataMode: "local"
-  }));
+  ipcMain.handle("app:status", () => ({ appVersion: app.getVersion(), database: "connected", dataMode: "local" }));
   ipcMain.handle("dashboard:summary", () => database.summary());
   ipcMain.handle("properties:list", () => database.listProperties());
   ipcMain.handle("clients:list", () => database.listContacts());
@@ -49,12 +104,7 @@ app.whenReady().then(() => {
   ipcMain.handle("properties:save", (_event, input) => database.saveProperty(input));
   ipcMain.handle("properties:archive", (_event, id) => database.archiveProperty(id));
   createWindow();
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-
 app.on("before-quit", () => database?.close());
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
-});
+app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
