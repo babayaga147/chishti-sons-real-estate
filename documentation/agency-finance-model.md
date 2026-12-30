@@ -10,19 +10,29 @@ Chishti & Sons is a property brokerage/agency. It earns commission for arranging
 - Commission method: fixed amount or percentage.
 - Default percentage suggestion: 1%, editable for each deal.
 - Commission may be charged to the buyer, seller, or both.
-- When split between parties, each party has an independently entered agreed amount or percentage allocation.
-- The app must prevent the same commission from being counted twice.
+- Each payer's agreed amount is recorded separately. The system must distinguish the total commission charged from how that commission is shared internally.
 
 ### Rental
 - Monthly property rent is recorded as deal information only.
-- Common starting rule: half of one month's rent from each party.
-- Commission may be collected from landlord, tenant, or both.
-- Each party's commission is independently configurable. This supports half-month from both, full-month from one party, or a custom fixed amount.
+- If only one party pays commission, the usual charge is half of one month's rent.
+- If both landlord and tenant pay, the amount charged to each party is entered separately; the common arrangement may be half a month's rent from each.
+- Allow custom fixed amounts for exceptions.
 - Refundable security deposit is never agency revenue.
+
+## Co-broker / commission sharing
+
+A deal may involve another commission agent or agency. Support multiple commission recipients/participants on a deal, including Chishti & Sons and collaborating agents/agencies.
+
+- Record the total commission collected or expected from each payer (buyer, seller, landlord, tenant).
+- Record how the commission pool is divided among participating agents/agencies.
+- Support equal or custom percentage/fixed splits; do not assume the split is always equal or that there are only two participants.
+- Track each participant's share as payable/paid separately.
+- The same commission must not be counted twice as agency income. Chishti & Sons' revenue is its own retained share, not the entire commission pool when another agent is entitled to a portion.
+- Keep payer-side collection and agent-side distribution as separate records so the system can reconcile money received, money owed to co-brokers, and the agency's retained amount.
 
 ## Commission lifecycle
 
-Each party's commission allocation tracks:
+For each payer allocation, track:
 - agreed amount
 - amount received
 - outstanding balance
@@ -30,7 +40,13 @@ Each party's commission allocation tracks:
 - payment dates and methods
 - optional receipt/reference and notes
 
-A completed deal can create commission receivables automatically. Receivables are not treated as cash received until a payment is recorded. Partial payments reduce only that payer's outstanding balance. Revisions must preserve payment history and avoid duplicate posting.
+For each participating agent/agency, track:
+- participant name or linked contact/business record
+- agreed share (fixed amount or percentage)
+- amount paid
+- amount still payable
+
+A completed deal can create commission receivables automatically. Receivables are not treated as cash received until a payment is recorded. Partial payments reduce only the relevant payer's outstanding balance. Co-broker payments reduce only the relevant payable balance. Revisions must preserve payment history and avoid duplicate posting.
 
 ## Agency expenses
 
@@ -50,12 +66,14 @@ Each expense tracks amount, date, category, paid/unpaid status, payment method, 
 ## Reporting
 
 Keep these measures distinct:
-- Commission agreed / receivable
-- Commission received (cash flow)
+- Total commission agreed / receivable from all payers
+- Commission actually received
 - Outstanding commission
+- Commission share payable to co-brokers
+- Chishti & Sons' retained commission
 - Expenses paid
 - Expenses outstanding
-- Net cash flow (commission actually received minus expenses actually paid)
+- Net cash flow (cash retained from commission after co-broker payouts, minus agency expenses actually paid)
 
 Do not silently treat unpaid commission as cash or unpaid bills as paid expenses. Provide a separate accrued/earned view if needed.
 
