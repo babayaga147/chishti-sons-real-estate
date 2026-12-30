@@ -160,13 +160,20 @@ class LocalSyncServer {
     this.address = null;
   }
 
-  approvePairing(requestId, approved) {
+  getTransportStatus() {
+    return this.server ? { state: "listening", address: this.address, port: PORT } : { state: "stopped" };
+  }
+
+  rejectPairing(requestId) {
     const request = this.pending.get(String(requestId));
     if (!request) throw new Error("This pairing request has expired.");
-    if (!approved) {
-      request.status = "rejected";
-      return { approved: false };
-    }
+    request.status = "rejected";
+    return { approved: false };
+  }
+
+  async approvePairing(requestId) {
+    const request = this.pending.get(String(requestId));
+    if (!request) throw new Error("This pairing request has expired.");
     const token = crypto.randomBytes(32).toString("base64url");
     const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
     const peer = {
@@ -175,14 +182,17 @@ class LocalSyncServer {
       platform: request.platform,
       tokenHash
     };
-    this.database.registerTrustedSyncPeer(peer);
     this.peers.set(peer.deviceId, peer);
+    try {
+      await this.savePeers();
+      this.database.registerTrustedSyncPeer(peer);
+    } catch (error) {
+      this.peers.delete(peer.deviceId);
+      await this.savePeers().catch(() => {});
+      throw error;
+    }
     request.token = token;
     request.status = "approved";
-    this.savePeers().catch(() => {
-      this.peers.delete(peer.deviceId);
-      request.status = "error";
-    });
     return { approved: true, deviceId: peer.deviceId };
   }
 
@@ -231,8 +241,11 @@ class LocalSyncServer {
     const body = await readJson(request);
 
     if (url.pathname === "/v1/pair/request") {
+      const suppliedCode = Buffer.from(String(body.pairingCode || ""));
+      const expectedCode = Buffer.from(this.pairingCode || "");
       if (!this.pairingCode || Date.now() > this.pairingExpiresAt ||
-          !crypto.timingSafeEqual(Buffer.from(String(body.pairingCode || "")), Buffer.from(this.pairingCode))) {
+          suppliedCode.length !== expectedCode.length ||
+          !crypto.timingSafeEqual(suppliedCode, expectedCode)) {
         return this.send(response, 403, { protocolVersion: 1, error: "Pairing code is invalid or expired." });
       }
       const deviceId = String(body.deviceId || "");
