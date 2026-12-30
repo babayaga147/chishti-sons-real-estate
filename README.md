@@ -22,3 +22,16 @@ The desktop build and native SQLite packaging will be added in subsequent milest
 
 ## Data migration
 Legacy IndexedDB data must be exported and mapped before importing. Never point V3 at the legacy application profile.
+
+
+## Synchronisation progress
+- [x] Stable local device identity
+- [x] SQLite change journal for contacts, properties, deals, finance entries and meetings
+- [x] Local sync status and conflict-count foundation in Settings
+- [ ] Complete journal coverage for commission, payment history, media and profile data
+- [ ] Secure device pairing and encrypted local Wi-Fi transport
+- [ ] Bidirectional apply/acknowledgement protocol and conflict review
+- [ ] Android app integration
+
+The current milestone only records changes locally. It does not pair devices or transmit data.
+See [the sync foundation and safety rules](documentation/local-wifi-sync-foundation.md).
