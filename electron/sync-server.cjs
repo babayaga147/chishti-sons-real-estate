@@ -280,6 +280,13 @@ class LocalSyncServer {
     if (!peer) return this.send(response, 401, { protocolVersion: 1, error: "Paired-device authentication required." });
     this.checkEnvelope(body, peer);
 
+    if (url.pathname === "/v1/pair/revoke") {
+      this.database.revokeTrustedSyncPeer(peer.deviceId);
+      this.peers.delete(peer.deviceId);
+      await this.savePeers();
+      return this.send(response, 200, { protocolVersion: 1, revoked: true });
+    }
+
     if (url.pathname === "/v1/pair/complete") {
       const requestId = String(body.pairRequestId || "");
       const item = this.pending.get(requestId);
