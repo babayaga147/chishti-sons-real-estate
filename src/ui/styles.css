@@ -157,3 +157,13 @@
 .finance-reminder>div{display:flex;align-items:center;gap:11px}.finance-reminder span{display:grid;gap:4px}.finance-reminder b{font-size:12px}.finance-reminder small{font-size:10px;color:#8f887d}.finance-reminder>strong{font-size:11px}
 .finance-due-panel{min-height:0;margin:0 0 17px;padding:17px}.finance-due-panel .panel-heading{margin-bottom:9px}.finance-due-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #eef1f3}.finance-due-row b{font-size:11px;flex:1;color:#34465a}.finance-due-row strong{font-size:11px;color:#34465a}.finance-due-row .outline-button{height:29px}.due-overdue,.due-upcoming,.payment-unpaid,.payment-paid{font-size:9px;padding:5px 7px;border-radius:5px;white-space:nowrap}.due-overdue,.payment-unpaid{background:#f8eeee;color:#a45f5f}.due-upcoming{background:#fbf4e8;color:#a47c3e}.payment-paid{background:#edf5ef;color:#578467}
 @media(max-width:850px){.finance-reminder{align-items:flex-start;flex-direction:column}.finance-due-row{flex-wrap:wrap}.finance-due-row b{min-width:45%}}
+
+
+.finance-payment-toggle{flex-basis:100%;margin:0 0 0 58px}
+.finance-payment-history{flex-basis:100%;margin:12px 0 4px 58px;padding:16px;border:1px solid var(--border,#e5e7eb);border-radius:12px;background:var(--surface,#fff)}
+.finance-payment-history .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.finance-payment-history .panel-heading h3{margin:0;font-size:15px}
+.finance-payment-history .panel-heading p{margin:4px 0 0;font-size:12px;color:var(--muted,#6b7280)}
+.finance-payment-history .finance-due-row{display:flex;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--border,#e5e7eb)}
+.finance-payment-history .finance-due-row small{color:var(--muted,#6b7280);margin-left:auto}
+@media(max-width:700px){.finance-payment-toggle,.finance-payment-history{margin-left:0}.finance-payment-history .finance-due-row{flex-wrap:wrap}}
