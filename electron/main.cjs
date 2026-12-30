@@ -1,11 +1,13 @@
-const { app, BrowserWindow, ipcMain, dialog, Notification } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, Notification, safeStorage } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs/promises");
 const Database = require("better-sqlite3");
 const { openDatabase } = require("./storage.cjs");
+const { LocalSyncServer } = require("./sync-server.cjs");
 
 let mainWindow;
 let database;
+let syncServer;
 const databasePath = () => path.join(app.getPath("userData"), "chishti-v3.sqlite");
 const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
 
@@ -139,6 +141,11 @@ async function restoreDatabaseBackup() {
 app.whenReady().then(async () => {
   database = openDatabase(databasePath());
   await ensureLocalInstallIdentity();
+  syncServer = new LocalSyncServer({ database, app, safeStorage, get mainWindow() { return mainWindow; } });
+  ipcMain.handle("sync:pair:start", () => syncServer.startPairing());
+  ipcMain.handle("sync:pair:approve", (_event, requestId) => syncServer.approvePairing(requestId));
+  ipcMain.handle("sync:pair:reject", (_event, requestId) => syncServer.rejectPairing(requestId));
+  ipcMain.handle("sync:transport:stop", () => syncServer.stop());
   ipcMain.handle("backup:create", () => createDatabaseBackup());
   ipcMain.handle("backup:restore", () => restoreDatabaseBackup());
   ipcMain.handle("settings:app-info:get", () => ({ appVersion: app.getVersion(), deviceName: require("node:os").hostname(), platform: process.platform, database: "Connected", dataMode: "Local-only", databasePath: databasePath() }));
@@ -146,7 +153,7 @@ app.whenReady().then(async () => {
   ipcMain.handle("settings:business-profile:save", (_event, input) => database.saveBusinessProfile(input));
   ipcMain.handle("app:status", () => ({ appVersion: app.getVersion(), database: "connected", dataMode: "local" }));
   ipcMain.handle("sync:device-info", () => database.getSyncDeviceInfo());
-  ipcMain.handle("sync:status", () => database.getSyncStatus());
+  ipcMain.handle("sync:status", () => ({ ...database.getSyncStatus(), transport: syncServer?.getTransportStatus() || { state: "stopped" } }));
   ipcMain.handle("sync:activity", () => database.listSyncActivity());
   ipcMain.handle("dashboard:summary", () => database.summary());
   ipcMain.handle("properties:list", () => database.listProperties());
@@ -221,5 +228,5 @@ app.whenReady().then(async () => {
   setInterval(checkMonthlyPaymentReminder, 60 * 1000);
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-app.on("before-quit", () => database?.close());
+app.on("before-quit", () => { syncServer?.stop().catch(() => {}); database?.close(); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
