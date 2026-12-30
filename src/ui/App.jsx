@@ -225,6 +225,11 @@ export default function App() {
     try { await window.chishti.archiveFinanceEntry(entry.id); await refresh(); }
     catch (error) { setPageError(error.message || "The transaction could not be archived."); }
   };
+  const deleteFinanceEntry = async entry => {
+    if (!window.chishti) return;
+    try { await window.chishti.deleteFinanceEntry(entry.id); await refresh(); }
+    catch (error) { setPageError(error.message || "The transaction could not be permanently deleted."); }
+  };
 
   const archiveDeal = async deal => {
     if (!window.chishti || !window.confirm(`Archive "${deal.title}"? It will be hidden from the active deal list.`)) return;
