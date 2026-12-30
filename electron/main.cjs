@@ -127,6 +127,51 @@ app.whenReady().then(() => {
   ipcMain.handle("meetings:list", () => database.listMeetings());
   ipcMain.handle("meetings:save", (_event, input) => database.saveMeeting(input));
   ipcMain.handle("meetings:archive", (_event, id) => database.archiveMeeting(id));
+  ipcMain.handle("media:list", () => database.listMediaAssets());
+  ipcMain.handle("media:add", async (_event, input) => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "Add photos, videos or documents",
+      properties: ["openFile", "multiSelections"],
+      filters: [{ name: "Supported files", extensions: ["jpg","jpeg","png","webp","gif","mp4","mov","m4v","avi","pdf","doc","docx","xls","xlsx","txt"] }]
+    });
+    if (result.canceled || !result.filePaths.length) return [];
+    const mediaDirectory = path.join(app.getPath("userData"), "media");
+    await fs.mkdir(mediaDirectory, { recursive: true });
+    const saved = [];
+    for (const sourcePath of result.filePaths) {
+      const stat = await fs.stat(sourcePath);
+      if (!stat.isFile()) continue;
+      const originalName = path.basename(sourcePath);
+      const ext = path.extname(originalName).toLowerCase();
+      const storedName = require("node:crypto").randomUUID() + ext;
+      const destination = path.join(mediaDirectory, storedName);
+      await fs.copyFile(sourcePath, destination, require("node:fs").constants.COPYFILE_EXCL);
+      try {
+        const mimeType = ({".jpg":"image/jpeg",".jpeg":"image/jpeg",".png":"image/png",".webp":"image/webp",".gif":"image/gif",".mp4":"video/mp4",".mov":"video/quicktime",".m4v":"video/x-m4v",".avi":"video/x-msvideo",".pdf":"application/pdf",".doc":"application/msword",".docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",".xls":"application/vnd.ms-excel",".xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",".txt":"text/plain"})[ext] || "application/octet-stream";
+        const category = mimeType.startsWith("image/") ? "Photo" : mimeType.startsWith("video/") ? "Video" : mimeType.includes("pdf") || mimeType.includes("word") || mimeType.includes("sheet") || mimeType==="text/plain" ? "Document" : "Other";
+        saved.push(database.addMediaAsset({ ...input, fileName: originalName, storedName, filePath: destination, mimeType, fileSize: stat.size, category }));
+      } catch (error) {
+        await fs.unlink(destination).catch(() => {});
+        throw error;
+      }
+    }
+    return saved;
+  });
+  ipcMain.handle("media:open", async (_event, id) => {
+    const asset = database.getMediaAsset(id);
+    if (!asset) throw new Error("This file is no longer available.");
+    const result = await require("electron").shell.openPath(asset.filePath);
+    if (result) throw new Error(result);
+    return {success:true};
+  });
+  ipcMain.handle("media:delete", async (_event, id) => {
+    const asset = database.getMediaAsset(id);
+    if (!asset) throw new Error("This file is no longer available.");
+    const mediaRoot = path.join(app.getPath("userData"), "media") + path.sep;
+    if (!asset.filePath.startsWith(mediaRoot)) throw new Error("This file is outside the managed media folder.");
+    await fs.unlink(asset.filePath).catch(error => { if (error.code !== "ENOENT") throw error; });
+    return database.deleteMediaAsset(id);
+  });
   ipcMain.handle("finance:list", () => database.listLedgerEntries());
   ipcMain.handle("finance:payments:list", (_event, id) => database.listFinancePayments(id));
   ipcMain.handle("finance:payments:add", (_event, input) => database.addFinancePayment(input));
