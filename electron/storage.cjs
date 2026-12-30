@@ -101,6 +101,59 @@ function openDatabase(filePath) {
     );
     CREATE INDEX IF NOT EXISTS idx_sync_changes_created ON sync_changes(created_at);
     CREATE INDEX IF NOT EXISTS idx_sync_conflicts_open ON sync_conflicts(resolved_at);
+
+    CREATE TRIGGER IF NOT EXISTS commissions_sync_insert AFTER INSERT ON deal_commissions
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
+      VALUES(lower(hex(randomblob(16))),NEW.id,'upsert',1,
+        json_object('id',NEW.id,'dealId',NEW.deal_id,'data',json(NEW.data_json),'createdAt',NEW.created_at,'updatedAt',NEW.updated_at),NEW.updated_at);
+    END;
+    CREATE TRIGGER IF NOT EXISTS commissions_sync_update AFTER UPDATE ON deal_commissions
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
+      VALUES(lower(hex(randomblob(16))),NEW.id,'upsert',1,
+        json_object('id',NEW.id,'dealId',NEW.deal_id,'data',json(NEW.data_json),'createdAt',NEW.created_at,'updatedAt',NEW.updated_at),NEW.updated_at);
+    END;
+    CREATE TRIGGER IF NOT EXISTS commissions_sync_delete AFTER DELETE ON deal_commissions
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
+      VALUES(lower(hex(randomblob(16))),OLD.id,'delete',1,
+        json_object('id',OLD.id,'dealId',OLD.deal_id,'data',json(OLD.data_json),'deletedAt',strftime('%Y-%m-%dT%H:%M:%fZ','now')),strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS finance_payments_sync_insert AFTER INSERT ON finance_payments
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
+      VALUES(lower(hex(randomblob(16))),NEW.id,'upsert',1,
+        json_object('id',NEW.id,'entryId',NEW.ledger_entry_id,'amount',NEW.amount,'paymentDate',NEW.payment_date,'paymentMethod',NEW.payment_method,'reference',NEW.reference,'notes',NEW.notes,'createdAt',NEW.created_at),NEW.created_at);
+    END;
+    CREATE TRIGGER IF NOT EXISTS finance_payments_sync_delete AFTER DELETE ON finance_payments
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
+      VALUES(lower(hex(randomblob(16))),OLD.id,'delete',1,
+        json_object('id',OLD.id,'entryId',OLD.ledger_entry_id,'deletedAt',strftime('%Y-%m-%dT%H:%M:%fZ','now')),strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS media_assets_sync_insert AFTER INSERT ON media_assets
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
+      VALUES(lower(hex(randomblob(16))),NEW.id,'upsert',1,
+        json_object('id',NEW.id,'fileName',NEW.file_name,'storedName',NEW.stored_name,'mimeType',NEW.mime_type,'fileSize',NEW.file_size,'category',NEW.category,'description',NEW.description,'propertyId',NEW.property_id,'clientId',NEW.client_id,'dealId',NEW.deal_id,'createdAt',NEW.created_at,'deletedAt',NEW.deleted_at),NEW.created_at);
+    END;
+    CREATE TRIGGER IF NOT EXISTS media_assets_sync_update AFTER UPDATE ON media_assets
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
+      VALUES(lower(hex(randomblob(16))),NEW.id,CASE WHEN NEW.deleted_at IS NULL THEN 'upsert' ELSE 'delete' END,1,
+        json_object('id',NEW.id,'fileName',NEW.file_name,'storedName',NEW.stored_name,'mimeType',NEW.mime_type,'fileSize',NEW.file_size,'category',NEW.category,'description',NEW.description,'propertyId',NEW.property_id,'clientId',NEW.client_id,'dealId',NEW.deal_id,'createdAt',NEW.created_at,'deletedAt',NEW.deleted_at),NEW.created_at);
+    END;
+
     CREATE TRIGGER IF NOT EXISTS records_sync_insert AFTER INSERT ON records
     WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
     BEGIN
