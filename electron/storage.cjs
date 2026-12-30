@@ -270,7 +270,7 @@ function openDatabase(filePath) {
       if (!validAmount) throw new Error("Enter an amount greater than zero, using digits and up to two decimal places.");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.entryDate) || Number.isNaN(Date.parse(entry.entryDate))) throw new Error("Choose a valid transaction date.");
       if (!["Cash", "Bank transfer", "Cheque", "Online", "Other"].includes(entry.paymentMethod)) throw new Error("Choose a valid payment method.");
-      if (!/^\\d+(?:\\.\\d{1,2})?$/.test(entry.paidAmount) || !Number.isFinite(Number(entry.paidAmount)) || Number(entry.paidAmount) < 0 || Number(entry.paidAmount) > Number(entry.amount)) throw new Error("Enter a paid amount between zero and the total amount.");
+      if (!/^\d+(?:\.\d{1,2})?$/.test(entry.paidAmount) || !Number.isFinite(Number(entry.paidAmount)) || Number(entry.paidAmount) < 0 || Number(entry.paidAmount) > Number(entry.amount)) throw new Error("Enter a paid amount between zero and the total amount.");
       entry.paymentStatus = Number(entry.paidAmount) === 0 ? "Unpaid" : Number(entry.paidAmount) >= Number(entry.amount) ? "Paid" : "Partial";
       if (entry.dueDate && (!/^\d{4}-\d{2}-\d{2}$/.test(entry.dueDate) || Number.isNaN(Date.parse(entry.dueDate)))) throw new Error("Choose a valid payment due date.");
 
