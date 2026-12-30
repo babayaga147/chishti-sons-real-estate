@@ -388,6 +388,7 @@ function openDatabase(filePath) {
       return db.prepare(`
         SELECT change_id AS changeId, operation, created_at AS createdAt,
           CASE
+            WHEN entity_type IS NOT NULL THEN entity_type
             WHEN json_extract(payload_json,'$.recordType') IS NOT NULL THEN json_extract(payload_json,'$.recordType')
             WHEN json_extract(payload_json,'$.dealId') IS NOT NULL THEN 'commission'
             WHEN json_extract(payload_json,'$.entryId') IS NOT NULL THEN 'finance payment'
