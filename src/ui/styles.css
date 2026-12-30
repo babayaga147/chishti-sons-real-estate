@@ -220,3 +220,15 @@
 .commission-subhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}.commission-subhead b{font-size:11px;color:#34465a}
 .commission-row{display:grid;grid-template-columns:1fr 1fr 32px;gap:7px}.commission-row input,.commission-row select{min-width:0;width:100%;padding:9px;border:1px solid #e1e7eb;border-radius:7px;font-size:11px;color:#34465a;background:#fff}.commission-row>button{border:0;border-radius:6px;background:#f8eeee;color:#a45f5f;font-size:17px;cursor:pointer}
 @media(max-width:850px){.commission-summary{grid-template-columns:1fr}.commission-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.commission-card-head{flex-direction:column}.commission-row{grid-template-columns:1fr 1fr 28px}}
+
+
+/* Collapsible commission deal cards */
+.commission-head-actions{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.commission-head-actions .outline-button{display:flex;align-items:center;justify-content:center;gap:6px}
+.commission-head-actions svg{transition:transform .18s ease}
+.commission-head-actions .chevron-open{transform:rotate(180deg)}
+@media(max-width:700px){
+ .commission-card-head{flex-wrap:wrap}
+ .commission-head-actions{width:100%;flex-wrap:wrap}
+ .commission-head-actions .outline-button{flex:1}
+}
