@@ -7,7 +7,7 @@ Implemented in this branch:
 - Windows HTTPS listener bound to a private IPv4 LAN interface, using a self-signed certificate whose private key is protected by Electron safeStorage.
 - Eight-digit, single-use pairing invitation with a two-minute expiry and attempt limiting.
 - Explicit approval on Windows and a separate confirmation on Android.
-- Android certificate SHA-256 pinning, private-LAN IPv4 restriction, and Android Keystore AES-GCM credential storage.
+- Android certificate SHA-256 pinning, private-LAN IPv4 restriction, Android 17 `ACCESS_LOCAL_NETWORK` runtime permission handling, and Android Keystore AES-GCM credential storage.
 - Authenticated, replay-checked push, pull, acknowledgement, and pairing-revocation endpoints.
 - Bounded bidirectional batches, per-peer acknowledgements, duplicate-safe application, and conflict preservation.
 - Synthetic Windows server/storage tests and an Android APK build workflow.
