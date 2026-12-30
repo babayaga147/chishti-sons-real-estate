@@ -219,9 +219,6 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
         val db = writableDatabase
         val now = Instant.now().toString()
         val paymentId = id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
-        val db = writableDatabase
-        val now = Instant.now().toString()
-        val paymentId = id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
         db.beginTransaction()
         try {
             val entryRow = db.rawQuery(
