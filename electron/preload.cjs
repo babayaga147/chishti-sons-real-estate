@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("chishti", {
   saveBusinessProfile: profile => ipcRenderer.invoke("settings:business-profile:save", profile),
   createBackup: () => ipcRenderer.invoke("backup:create"),
   restoreBackup: () => ipcRenderer.invoke("backup:restore"),
+  importLegacyJsonBackup: () => ipcRenderer.invoke("backup:import-legacy-json"),
   getDashboardSummary: () => ipcRenderer.invoke("dashboard:summary"),
   listProperties: () => ipcRenderer.invoke("properties:list"),
   saveProperty: property => ipcRenderer.invoke("properties:save", property),
