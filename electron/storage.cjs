@@ -376,9 +376,24 @@ function openDatabase(filePath) {
       const row = db.prepare("SELECT value FROM app_metadata WHERE key='sync_device_id'").get();
       return { deviceId: row?.value || "", deviceName: require("node:os").hostname(), platform: process.platform };
     },
+    rotateSyncDeviceIdentity() {
+      const previousId = db.prepare("SELECT value FROM app_metadata WHERE key='sync_device_id'").get()?.value || "";
+      const nextId = randomUUID();
+      const now = new Date().toISOString();
+      const rotate = db.transaction(() => {
+        db.prepare("UPDATE app_metadata SET value=? WHERE key='sync_device_id'").run(nextId);
+        if (previousId) db.prepare("UPDATE sync_devices SET trusted=0,last_seen_at=? WHERE device_id=?").run(now, previousId);
+        db.prepare("DELETE FROM sync_peer_state").run();
+        db.prepare("INSERT INTO sync_devices(device_id,device_name,platform,first_seen_at,last_seen_at,trusted) VALUES(?,?,?,?,?,1)")
+          .run(nextId, require("node:os").hostname(), process.platform, now, now);
+      });
+      rotate();
+      return { previousId, deviceId: nextId };
+    },
     getSyncStatus() {
-      const pending = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL AND journal_version >= 2 AND source_device_id IS NOT NULL AND entity_type IS NOT NULL AND base_revision IS NOT NULL").get().total;
-      const legacyHeld = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL AND (journal_version < 2 OR source_device_id IS NULL OR entity_type IS NULL OR base_revision IS NULL)").get().total;
+      const currentId = db.prepare("SELECT value FROM app_metadata WHERE key='sync_device_id'").get()?.value || "";
+      const pending = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL AND journal_version >= 2 AND source_device_id = ? AND entity_type IS NOT NULL AND base_revision IS NOT NULL").get(currentId).total;
+      const legacyHeld = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL AND (journal_version < 2 OR source_device_id IS NULL OR entity_type IS NULL OR base_revision IS NULL OR source_device_id <> ?)").get(currentId).total;
       const conflicts = db.prepare("SELECT COUNT(*) AS total FROM sync_conflicts WHERE resolved_at IS NULL").get().total;
       const peers = db.prepare("SELECT COUNT(*) AS total FROM sync_devices WHERE device_id <> (SELECT value FROM app_metadata WHERE key='sync_device_id') AND trusted=1").get().total;
       return { pendingChanges: pending, legacyHeldChanges: legacyHeld, openConflicts: conflicts, pairedDevices: peers, transport: "not_started", journalVersion: 2 };
@@ -402,7 +417,8 @@ function openDatabase(filePath) {
     },
     listPendingSyncChanges(limit = 200) {
       const safeLimit = Math.max(1,Math.min(1000,Number(limit)||200));
-      return db.prepare("SELECT change_id AS changeId,record_id AS recordId,operation,revision,payload_json AS payloadJson,created_at AS createdAt,source_device_id AS sourceDeviceId,entity_type AS entityType,base_revision AS baseRevision,journal_version AS journalVersion FROM sync_changes WHERE synced_at IS NULL AND journal_version >= 2 AND source_device_id IS NOT NULL AND entity_type IS NOT NULL AND base_revision IS NOT NULL ORDER BY created_at,change_id LIMIT ?").all(safeLimit).map(row=>({...row,payload:JSON.parse(row.payloadJson)}));
+      const currentId = db.prepare("SELECT value FROM app_metadata WHERE key='sync_device_id'").get()?.value || "";
+      return db.prepare("SELECT change_id AS changeId,record_id AS recordId,operation,revision,payload_json AS payloadJson,created_at AS createdAt,source_device_id AS sourceDeviceId,entity_type AS entityType,base_revision AS baseRevision,journal_version AS journalVersion FROM sync_changes WHERE synced_at IS NULL AND journal_version >= 2 AND source_device_id = ? AND entity_type IS NOT NULL AND base_revision IS NOT NULL ORDER BY created_at,change_id LIMIT ?").all(currentId,safeLimit).map(row=>({...row,payload:JSON.parse(row.payloadJson)}));
     },
     summary() {
       const rows = db.prepare(`
