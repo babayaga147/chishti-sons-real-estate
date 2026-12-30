@@ -22,6 +22,18 @@ function openDatabase(filePath) {
       deleted_at TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS finance_payments (
+      id TEXT PRIMARY KEY,
+      ledger_entry_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+      amount TEXT NOT NULL,
+      payment_date TEXT NOT NULL,
+      payment_method TEXT NOT NULL,
+      reference TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_finance_payments_entry ON finance_payments(ledger_entry_id, payment_date, created_at);
+
     CREATE INDEX IF NOT EXISTS idx_records_type ON records(record_type);
     CREATE INDEX IF NOT EXISTS idx_records_updated ON records(updated_at);
 
@@ -41,6 +53,27 @@ function openDatabase(filePath) {
     .run("schema_version", "1");
   db.prepare("INSERT OR IGNORE INTO app_metadata(key, value) VALUES (?, ?)")
     .run("created_at", now);
+
+  // Preserve existing cumulative payments as one-time opening-history records.
+  const legacyPaidEntries = db.prepare(`
+    SELECT r.id, r.data_json
+    FROM records r
+    WHERE r.record_type = 'ledger_entry' AND r.deleted_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM finance_payments p WHERE p.ledger_entry_id = r.id)
+  `).all();
+  const seedPayment = db.prepare(`
+    INSERT INTO finance_payments
+      (id, ledger_entry_id, amount, payment_date, payment_method, reference, notes, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (const row of legacyPaidEntries) {
+    const entry = JSON.parse(row.data_json);
+    const paid = Number(entry.paidAmount ?? ((entry.paymentStatus || "Paid") === "Paid" ? entry.amount : 0));
+    if (Number.isFinite(paid) && paid > 0) {
+      seedPayment.run(randomUUID(), row.id, String(paid), entry.entryDate || now.slice(0, 10),
+        entry.paymentMethod || "Other", entry.reference || "", "Migrated from the previous cumulative payment field.", now);
+    }
+  }
 
   const listPropertiesQuery = db.prepare(`
     SELECT id, data_json, created_at, updated_at, revision
@@ -244,6 +277,54 @@ function openDatabase(filePath) {
         updatedAt: row.updated_at,
         revision: row.revision
       }));
+    },
+    listFinancePayments(entryId) {
+      return db.prepare(`
+        SELECT id, amount, payment_date AS paymentDate, payment_method AS paymentMethod,
+          reference, notes, created_at AS createdAt
+        FROM finance_payments
+        WHERE ledger_entry_id = ?
+        ORDER BY payment_date DESC, created_at DESC
+      `).all(String(entryId));
+    },
+    addFinancePayment(input) {
+      const entryId = String(input.entryId || "");
+      const amount = String(input.amount ?? "").trim();
+      const paymentDate = String(input.paymentDate || "").trim();
+      const paymentMethod = String(input.paymentMethod || "Cash");
+      const reference = String(input.reference || "").trim();
+      const notes = String(input.notes || "").trim();
+      if (!/^\\d+(?:\\.\\d{1,2})?$/.test(amount) || !Number.isFinite(Number(amount)) || Number(amount) <= 0)
+        throw new Error("Enter a payment amount greater than zero, using up to two decimal places.");
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate)))
+        throw new Error("Choose a valid payment date.");
+      if (!["Cash", "Bank transfer", "Cheque", "Online", "Other"].includes(paymentMethod))
+        throw new Error("Choose a valid payment method.");
+      if (reference.length > 120 || notes.length > 1000) throw new Error("Reference or notes are too long.");
+      const add = db.transaction(() => {
+        const row = db.prepare("SELECT data_json FROM records WHERE id = ? AND record_type = 'ledger_entry' AND deleted_at IS NULL").get(entryId);
+        if (!row) throw new Error("This finance entry could not be found.");
+        const entry = JSON.parse(row.data_json);
+        const current = db.prepare("SELECT COALESCE(SUM(CAST(amount AS REAL)), 0) AS total FROM finance_payments WHERE ledger_entry_id = ?").get(entryId).total;
+        const remaining = Number(entry.amount) - current;
+        if (Number(amount) > remaining + 0.000001) throw new Error("This payment is greater than the remaining balance.");
+        const now = new Date().toISOString();
+        const id = randomUUID();
+        db.prepare(`
+          INSERT INTO finance_payments
+            (id, ledger_entry_id, amount, payment_date, payment_method, reference, notes, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(id, entryId, amount, paymentDate, paymentMethod, reference, notes, now);
+        const paid = current + Number(amount);
+        entry.paidAmount = paid.toFixed(2).replace(/\\.00$/, "");
+        entry.paymentStatus = paid <= 0 ? "Unpaid" : paid >= Number(entry.amount) - 0.000001 ? "Paid" : "Partial";
+        db.prepare("UPDATE records SET data_json = ?, revision = revision + 1, updated_at = ? WHERE id = ?")
+          .run(JSON.stringify(entry), now, entryId);
+        return { id, entryId, amount, paymentDate, paymentMethod, reference, notes, createdAt: now,
+          paidAmount: entry.paidAmount, paymentStatus: entry.paymentStatus,
+          remaining: Math.max(0, Number(entry.amount) - paid) };
+      });
+      return add();
     },
     saveLedgerEntry(input) {
       const now = new Date().toISOString();
