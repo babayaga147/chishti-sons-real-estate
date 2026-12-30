@@ -25,13 +25,14 @@ The journal is append-only in this milestone. It is not marked delivered and is 
 
 Core records currently journalled: contacts, properties, deals, ledger entries, and meetings.
 
-## Not yet included
+Additional SQLite journal coverage now includes:
+- commission terms, payer receipts and co-agent payout history (stored together in the commission JSON record)
+- individual finance instalment/payment records
+- media metadata and soft-delete markers (not the actual media bytes or device-specific absolute file paths)
 
-The following related data still needs dedicated journal/export handling before full sync:
-- commission terms, payer receipts, co-agent payout history
-- finance instalment history
-- media metadata and the actual managed media files
+Still not included in the journal:
 - business profile and other app metadata
+- actual managed media file bytes; these require checksums, resumable transfer and safe destination handling before media sync can be enabled.
 
 ## Conflict and transport policy
 
