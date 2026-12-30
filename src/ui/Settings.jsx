@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Building2, Save, ShieldCheck } from "lucide-react";
+import { Building2, Save, ShieldCheck, Laptop, Database } from "lucide-react";
 
 const emptyProfile = {
   businessName: "Chishti & Sons Real Estate",
@@ -13,6 +13,7 @@ const emptyProfile = {
 
 export default function SettingsPage() {
   const [profile, setProfile] = useState(emptyProfile);
+  const [appInfo, setAppInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
