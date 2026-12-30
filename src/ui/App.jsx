@@ -131,7 +131,8 @@ export default function App() {
       window.chishti.listClients(),
       window.chishti.listDeals(),
       window.chishti.listFinanceEntries(),
-      window.chishti.listDealCommissions()
+      window.chishti.listDealCommissions(),
+      window.chishti.listMeetings()
     ]);
     setStatus(nextStatus);
     setSummary(nextSummary);
