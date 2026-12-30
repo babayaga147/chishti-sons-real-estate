@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - "electron/**"
+      - "tests/**"
+      - "tests/**"
       - "src/**"
       - "package.json"
       - "package-lock.json"
@@ -32,5 +34,7 @@ jobs:
           node --check electron/main.cjs
           node --check electron/preload.cjs
           node --check electron/storage.cjs
+      - name: Run sync storage integration tests
+        run: npm run test:sync
       - name: Build React production bundle
         run: npm run build
