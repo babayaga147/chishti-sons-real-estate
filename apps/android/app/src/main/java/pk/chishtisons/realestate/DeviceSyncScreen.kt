@@ -223,7 +223,28 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
                                 } finally { busy = false }
                             }
                         }, enabled = !busy) { Text("Approve and save") }
-                        TextButton(onClick = { pendingApproval = null }) { Text("Cancel") }
+                        TextButton(onClick = {
+                            withLocalNetworkPermission {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            SyncTransportClient.post(candidate.host, candidate.port,
+                                                candidate.certificateSha256, candidate.bearerToken,
+                                                "/v1/pair/revoke", JSONObject().apply {
+                                                    put("protocolVersion", 1)
+                                                    put("requestId", UUID.randomUUID().toString())
+                                                    put("senderDeviceId", database.getSyncDeviceId())
+                                                })
+                                        }
+                                        pendingApproval = null
+                                        message = "Pairing request declined and the Windows access token revoked."
+                                    } catch (exception: Exception) {
+                                        error = exception.message ?: "Could not decline pairing securely."
+                                    } finally { busy = false }
+                                }
+                            }
+                        }, enabled = !busy) { Text("Decline") }
                     }
                 }
             }
