@@ -377,10 +377,11 @@ function openDatabase(filePath) {
       return { deviceId: row?.value || "", deviceName: require("node:os").hostname(), platform: process.platform };
     },
     getSyncStatus() {
-      const pending = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL").get().total;
+      const pending = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL AND journal_version >= 2 AND source_device_id IS NOT NULL AND entity_type IS NOT NULL AND base_revision IS NOT NULL").get().total;
+      const legacyHeld = db.prepare("SELECT COUNT(*) AS total FROM sync_changes WHERE synced_at IS NULL AND (journal_version < 2 OR source_device_id IS NULL OR entity_type IS NULL OR base_revision IS NULL)").get().total;
       const conflicts = db.prepare("SELECT COUNT(*) AS total FROM sync_conflicts WHERE resolved_at IS NULL").get().total;
       const peers = db.prepare("SELECT COUNT(*) AS total FROM sync_devices WHERE device_id <> (SELECT value FROM app_metadata WHERE key='sync_device_id') AND trusted=1").get().total;
-      return { pendingChanges: pending, openConflicts: conflicts, pairedDevices: peers, transport: "not_started" };
+      return { pendingChanges: pending, legacyHeldChanges: legacyHeld, openConflicts: conflicts, pairedDevices: peers, transport: "not_started", journalVersion: 2 };
     },
     listSyncActivity(limit = 12) {
       const safeLimit = Math.max(1, Math.min(30, Number(limit) || 12));
@@ -400,7 +401,7 @@ function openDatabase(filePath) {
     },
     listPendingSyncChanges(limit = 200) {
       const safeLimit = Math.max(1,Math.min(1000,Number(limit)||200));
-      return db.prepare("SELECT change_id AS changeId,record_id AS recordId,operation,revision,payload_json AS payloadJson,created_at AS createdAt FROM sync_changes WHERE synced_at IS NULL ORDER BY created_at,change_id LIMIT ?").all(safeLimit).map(row=>({...row,payload:JSON.parse(row.payloadJson)}));
+      return db.prepare("SELECT change_id AS changeId,record_id AS recordId,operation,revision,payload_json AS payloadJson,created_at AS createdAt,source_device_id AS sourceDeviceId,entity_type AS entityType,base_revision AS baseRevision,journal_version AS journalVersion FROM sync_changes WHERE synced_at IS NULL AND journal_version >= 2 AND source_device_id IS NOT NULL AND entity_type IS NOT NULL AND base_revision IS NOT NULL ORDER BY created_at,change_id LIMIT ?").all(safeLimit).map(row=>({...row,payload:JSON.parse(row.payloadJson)}));
     },
     summary() {
       const rows = db.prepare(`
