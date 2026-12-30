@@ -62,7 +62,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (!window.chishti?.onSyncPairRequest) return;
-    return window.chishti.onSyncPairRequest(request => setPairRequest(request));
+    return window.chishti.onSyncPairRequest(request => { setPairRequest(request); setPairingInfo(current => current ? { ...current, pairingCode: "" } : current); });
   }, []);
 
   const revokePeer = async peer => {
@@ -199,7 +199,7 @@ export default function SettingsPage() {
           {pairingInfo && <div className="settings-success" role="status">
             <b>Pairing invitation ready — expires in 2 minutes</b>
             <p>PC address: <code>{pairingInfo.host}:{pairingInfo.port}</code></p>
-            <p>One-time code: <code>{pairingInfo.pairingCode}</code></p>
+            <p>One-time code: <code>{pairingInfo.pairingCode || "Consumed — awaiting approval"}</code></p>
             <p>Certificate SHA-256: <code>{pairingInfo.certificateSha256}</code></p>
             <small>Enter these details on the Android app. The code is single-use; never share it outside your local Wi-Fi.</small>
           </div>}
