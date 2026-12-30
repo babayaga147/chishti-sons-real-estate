@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "desktop": "electron .",
-    "test:sync": "node --test tests/sync-*.test.cjs"
+    "test:sync": "node --test tests/sync-*.test.cjs",
+    "dist:win": "npm run build && electron-builder --win nsis --x64"
   },
   "dependencies": {
     "better-sqlite3": "^11.8.1",
@@ -23,6 +24,41 @@
     "concurrently": "^9.1.2",
     "electron": "^33.2.1",
     "vite": "^6.0.5",
-    "wait-on": "^8.0.1"
+    "wait-on": "^8.0.1",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "pk.chishtisons.realestate",
+    "productName": "Chishti & Sons Real Estate V3",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**/*"
+    ],
+    "npmRebuild": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   }
 }
