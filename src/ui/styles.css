@@ -232,3 +232,26 @@
  .commission-head-actions{width:100%;flex-wrap:wrap}
  .commission-head-actions .outline-button{flex:1}
 }
+
+
+/* Documents and media library */
+.media-storage-note{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;margin:0 0 15px;background:#f4f7f4;border:1px solid #e1ebe2;border-radius:8px;color:#6f8a74;font-size:10px;line-height:1.55}
+.media-storage-note svg{flex-shrink:0;margin-top:1px}
+.media-storage-note b{color:#496b50}
+.media-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.media-card{display:flex;align-items:center;gap:12px;min-width:0;padding:13px;background:#fff;border:1px solid #e9edf0;border-radius:9px}
+.media-icon{width:40px;height:40px;flex:0 0 40px;border-radius:9px;display:grid;place-items:center;background:#f5f3ee;color:#a88758}
+.media-icon.photo{background:#edf5ef;color:#578467}
+.media-icon.video{background:#f1eff8;color:#7967a5}
+.media-card-main{min-width:0;flex:1}
+.media-title{font-size:11px;font-weight:650;color:#34465a;overflow-wrap:anywhere}
+.media-meta{font-size:9px;color:#9aa5af;margin-top:4px}
+.media-card-main p{font-size:10px;color:#788797;margin:6px 0 0;line-height:1.4;overflow-wrap:anywhere}
+.media-linked{display:flex;align-items:center;gap:5px;margin-top:6px;font-size:9px;color:#9a805e;overflow-wrap:anywhere}
+.media-actions{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.media-actions button{height:29px;padding:0 8px;border:1px solid #e9edf0;border-radius:6px;background:#fff;color:#718091;font-size:9px;display:flex;align-items:center;gap:5px;cursor:pointer}
+.media-actions button:hover{border-color:#cbb38f;color:#8b6d43}
+.media-actions button.media-delete{width:29px;padding:0;justify-content:center;color:#a45f5f}
+.media-actions button.media-delete:hover{background:#fff0f0;border-color:#f0d2cd}
+@media(max-width:1050px){.media-grid{grid-template-columns:1fr}}
+@media(max-width:650px){.media-card{align-items:flex-start;flex-wrap:wrap}.media-card-main{min-width:calc(100% - 55px)}.media-actions{margin-left:52px}}
