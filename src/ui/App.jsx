@@ -233,7 +233,7 @@ export default function App() {
   const addCommissionPayout = async form => { if (!window.chishti) throw new Error("Co-agent payouts are available in the Windows desktop app."); await window.chishti.addCommissionPayout(form); await refresh(); };
   const saveMeeting = async form => { if (!window.chishti) throw new Error("Meetings are available in the Windows desktop app."); await window.chishti.saveMeeting(form); await refresh(); };
   const archiveMeeting = async meeting => { if (!window.chishti || !window.confirm(`Archive "${meeting.title}"?`)) return; await window.chishti.archiveMeeting(meeting.id); await refresh(); };
-  const addMediaAssets = async () => { if (!window.chishti) throw new Error("File storage is available in the Windows desktop app."); const added = await window.chishti.addMediaAssets({}); if (added?.length) await refresh(); };
+  const addMediaAssets = async options => { if (!window.chishti) throw new Error("File storage is available in the Windows desktop app."); const added = await window.chishti.addMediaAssets(options); if (added?.length) await refresh(); };
   const openMediaAsset = async id => { if (!window.chishti) return; await window.chishti.openMediaAsset(id); };
   const deleteMediaAsset = async id => { if (!window.chishti) return; await window.chishti.deleteMediaAsset(id); await refresh(); };
   const saveFinanceEntry = async form => {
