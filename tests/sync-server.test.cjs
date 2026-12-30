@@ -146,3 +146,38 @@ test("server applies trusted incoming changes and serves peer-specific outgoing 
     assert.equal(database.listPendingSyncChangesForPeer("android-b").length, 0);
   } finally { database.close(); }
 });
+
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+
+test("TLS certificate is generated once and its private key is stored encrypted", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "chishti-sync-test-"));
+  const safeStorage = {
+    isEncryptionAvailable: () => true,
+    encryptString: value => Buffer.from(`protected:${value}`),
+    decryptString: value => {
+      const decoded = value.toString("utf8");
+      if (!decoded.startsWith("protected:")) throw new Error("Invalid encrypted test value.");
+      return decoded.slice("protected:".length);
+    }
+  };
+  const server = new LocalSyncServer({
+    database: {}, app: { getPath: () => directory }, safeStorage, mainWindow: null
+  });
+  try {
+    const first = await server.loadTls();
+    const firstFingerprint = server.certFingerprint;
+    assert.match(first.key, /BEGIN PRIVATE KEY/);
+    assert.match(first.cert, /BEGIN CERTIFICATE/);
+    assert.match(firstFingerprint, /^[0-9a-f]{64}$/);
+    const stored = JSON.parse(await fs.readFile(path.join(directory, "sync-tls-certificate.json"), "utf8"));
+    assert.match(Buffer.from(stored.privateKey, "base64").toString("utf8"), /^protected:/);
+
+    const second = await server.loadTls();
+    assert.equal(second.key, first.key);
+    assert.equal(server.certFingerprint, firstFingerprint);
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
