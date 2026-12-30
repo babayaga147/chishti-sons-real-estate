@@ -32,6 +32,7 @@ test("peer acknowledgements are isolated per trusted device", () => {
   const { db, close } = makeDb();
   try {
     db.saveContact({ fullName: "Synthetic Local", phone: "03000000001" });
+    assert.equal(db.getSyncStatus().pendingChanges, 1);
     const peerA = { deviceId: "peer-a", deviceName: "Android test A", platform: "android" };
     const peerB = { deviceId: "peer-b", deviceName: "Android test B", platform: "android" };
     db.registerTrustedSyncPeer(peerA);
@@ -43,6 +44,13 @@ test("peer acknowledgements are isolated per trusted device", () => {
 
     assert.equal(db.listPendingSyncChangesForPeer(peerA.deviceId).length, 0);
     assert.equal(db.listPendingSyncChangesForPeer(peerB.deviceId).length, 1);
+    assert.equal(db.getSyncStatus().pendingChanges, 1);
+    const changesB = db.listPendingSyncChangesForPeer(peerB.deviceId);
+    db.acknowledgeSyncChangesForPeer(peerB.deviceId, [changesB[0].changeId]);
+    assert.equal(db.getSyncStatus().pendingChanges, 0);
+    const peerC = { deviceId: "peer-c", deviceName: "Android test C", platform: "android" };
+    db.registerTrustedSyncPeer(peerC);
+    assert.equal(db.getSyncStatus().pendingChanges, 1);
   } finally { close(); }
 });
 
