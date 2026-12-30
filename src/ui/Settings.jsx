@@ -125,6 +125,7 @@ export default function SettingsPage() {
           <div className="sync-foundation-metrics">
             <div><small>Device ID</small><code>{syncInfo?.deviceId || "Preparing…"}</code></div>
             <div><small>Changes waiting to sync</small><b>{syncStatus?.pendingChanges ?? "—"}</b></div>
+            <div><small>Legacy changes held safely</small><b>{syncStatus?.legacyHeldChanges ?? "—"}</b></div>
             <div><small>Paired devices</small><b>{syncStatus?.pairedDevices ?? 0}</b></div>
             <div><small>Open conflicts</small><b>{syncStatus?.openConflicts ?? 0}</b></div>
           </div>
