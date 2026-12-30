@@ -222,6 +222,7 @@ export default function App() {
   };
   const saveCommission = async form => { if (!window.chishti) throw new Error("Commission management is available in the Windows desktop app."); await window.chishti.saveDealCommission(form); await refresh(); };
   const addCommissionReceipt = async form => { if (!window.chishti) throw new Error("Commission receipts are available in the Windows desktop app."); await window.chishti.addCommissionReceipt(form); await refresh(); };
+  const addCommissionPayout = async form => { if (!window.chishti) throw new Error("Co-agent payouts are available in the Windows desktop app."); await window.chishti.addCommissionPayout(form); await refresh(); };
   const saveFinanceEntry = async form => {
     if (!window.chishti) throw new Error("Finance records can only be saved in the Windows desktop app.");
     await window.chishti.saveFinanceEntry(form);
@@ -321,7 +322,7 @@ export default function App() {
             </article>)}
           </section> : <section className="properties-empty"><div className="empty-illustration"><Building2 size={27}/></div><h2>{properties.length ? "No matching properties" : "Your property portfolio starts here"}</h2><p>{properties.length ? "Try another search term or filter." : "Add your first property to start building your portfolio."}</p>{!properties.length && <button className="outline-button" onClick={openNewProperty}><Plus size={16}/> Add first property</button>}</section>}
           <div className="module-footnote"><ShieldCheck size={15}/> Property records are saved locally on this Windows device.</div>
-        </> : active === "Deals" ? <DealsPage deals={deals} properties={properties} clients={clients} onSave={saveDeal} onArchive={archiveDeal}/> : active === "Finance" ? <FinancePage entries={financeEntries} properties={properties} clients={clients} deals={deals} onSave={saveFinanceEntry} onArchive={archiveFinanceEntry} onDelete={deleteFinanceEntry} onListPayments={listFinancePayments} onAddPayment={addFinancePayment}/> : active === "Commission" ? <CommissionPage deals={deals} properties={properties} clients={clients} records={commissionRecords} onSave={saveCommission} onReceipt={addCommissionReceipt}/> : active === "Settings" ? <SettingsPage/> : active === "Overview" ? <>
+        </> : active === "Deals" ? <DealsPage deals={deals} properties={properties} clients={clients} onSave={saveDeal} onArchive={archiveDeal}/> : active === "Finance" ? <FinancePage entries={financeEntries} properties={properties} clients={clients} deals={deals} onSave={saveFinanceEntry} onArchive={archiveFinanceEntry} onDelete={deleteFinanceEntry} onListPayments={listFinancePayments} onAddPayment={addFinancePayment}/> : active === "Commission" ? <CommissionPage deals={deals} properties={properties} clients={clients} records={commissionRecords} onSave={saveCommission} onReceipt={addCommissionReceipt} onPayout={addCommissionPayout}/> : active === "Settings" ? <SettingsPage/> : active === "Overview" ? <>
           <section className="welcome-row">
             <div><div className="eyebrow">YOUR BUSINESS, IN ONE PLACE</div><h1>Good to see you.</h1><p>Manage your properties, clients and business with clarity.</p></div>
             <button className="primary-button" onClick={() => setActive("Properties")}><Plus size={17}/> Add a property</button>
