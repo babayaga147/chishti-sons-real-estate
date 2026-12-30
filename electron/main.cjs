@@ -114,6 +114,7 @@ app.whenReady().then(() => {
   ipcMain.handle("app:status", () => ({ appVersion: app.getVersion(), database: "connected", dataMode: "local" }));
   ipcMain.handle("sync:device-info", () => database.getSyncDeviceInfo());
   ipcMain.handle("sync:status", () => database.getSyncStatus());
+  ipcMain.handle("sync:activity", () => database.listSyncActivity());
   ipcMain.handle("dashboard:summary", () => database.summary());
   ipcMain.handle("properties:list", () => database.listProperties());
   ipcMain.handle("clients:list", () => database.listContacts());
