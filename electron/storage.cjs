@@ -146,6 +146,14 @@ function openDatabase(filePath) {
       VALUES(lower(hex(randomblob(16))),NEW.id,'upsert',1,
         json_object('id',NEW.id,'fileName',NEW.file_name,'storedName',NEW.stored_name,'mimeType',NEW.mime_type,'fileSize',NEW.file_size,'category',NEW.category,'description',NEW.description,'propertyId',NEW.property_id,'clientId',NEW.client_id,'dealId',NEW.deal_id,'createdAt',NEW.created_at,'deletedAt',NEW.deleted_at),NEW.created_at);
     END;
+    CREATE TRIGGER IF NOT EXISTS media_assets_sync_delete AFTER DELETE ON media_assets
+    WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
+    BEGIN
+      INSERT INTO sync_changes(change_id,record_id,operation,revision,payload_json,created_at)
+      VALUES(lower(hex(randomblob(16))),OLD.id,'delete',1,
+        json_object('id',OLD.id,'fileName',OLD.file_name,'storedName',OLD.stored_name,'mimeType',OLD.mime_type,'fileSize',OLD.file_size,'category',OLD.category,'description',OLD.description,'propertyId',OLD.property_id,'clientId',OLD.client_id,'dealId',OLD.deal_id,'deletedAt',strftime('%Y-%m-%dT%H:%M:%fZ','now')),strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+    END;
+
     CREATE TRIGGER IF NOT EXISTS media_assets_sync_update AFTER UPDATE ON media_assets
     WHEN COALESCE((SELECT value FROM app_metadata WHERE key='sync_applying'),'0') <> '1'
     BEGIN
