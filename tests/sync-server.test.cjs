@@ -181,3 +181,23 @@ test("TLS certificate is generated once and its private key is stored encrypted"
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+test("revoking a paired device invalidates its token and outstanding pairing response", async () => {
+  const server = makeServer();
+  const token = crypto.randomBytes(32).toString("base64url");
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  server.peers.set("android-revoked", {
+    deviceId: "android-revoked", deviceName: "Synthetic Android", platform: "android", tokenHash
+  });
+  server.pending.set("pending-revoke", {
+    requestId: "pending-revoke", deviceId: "android-revoked", status: "approved",
+    token, createdAt: Date.now()
+  });
+  let revoked = "";
+  server.database.revokeTrustedSyncPeer = id => { revoked = id; return { revoked: true, deviceId: id }; };
+  server.savePeers = async () => {};
+  await server.revokePeer("android-revoked");
+  assert.equal(revoked, "android-revoked");
+  assert.equal(server.authenticate({ headers: { authorization: `Bearer ${token}` } }), null);
+  assert.equal(server.pending.has("pending-revoke"), false);
+});
