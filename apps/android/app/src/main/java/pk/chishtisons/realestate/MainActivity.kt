@@ -1,98 +1,182 @@
 package pk.chishtisons.realestate
 
+import android.content.ContentValues
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val database = AppDatabase(applicationContext)
-        database.writableDatabase // Create and validate the local database on first launch.
-        setContent { ChishtiApp(database) }
+        database.writableDatabase
+        setContent { ChishtiApp(database, ::copyPickedFile) }
+    }
+
+    private fun copyPickedFile(uri: Uri): Pair<String, String>? {
+        return try {
+            val name = contentResolver.query(uri, null, null, null, null)?.use { c ->
+                val index = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (c.moveToFirst() && index >= 0) c.getString(index) else "attachment"
+            } ?: "attachment"
+            val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val target = File(filesDir, "managed_media/${System.currentTimeMillis()}_$safeName")
+            target.parentFile?.mkdirs()
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(target).use { output -> input.copyTo(output) }
+            } ?: return null
+            Pair(target.absolutePath, name)
+        } catch (_: Exception) { null }
     }
 }
 
 private val Navy = Color(0xFF14283F)
 private val Teal = Color(0xFF168C83)
 private val Muted = Color(0xFF718096)
+private val moduleTypes = mapOf(
+    "Properties" to "property", "Clients" to "contact", "Deals" to "deal",
+    "Finance" to "ledger_entry", "Meetings" to "meeting", "Documents & Media" to "media_asset"
+)
+private val moduleDescriptions = mapOf(
+    "Properties" to "Listings, availability and property details",
+    "Clients" to "Buyers, sellers, landlords and tenants",
+    "Deals" to "Sales, rentals, commissions and deal progress",
+    "Finance" to "Manual income, expenses, payments and balances",
+    "Meetings" to "Appointments, visits and follow-ups",
+    "Documents & Media" to "Locally stored photos, videos and documents"
+)
 
 @Composable
-private fun ChishtiApp(database: AppDatabase) {
-    MaterialTheme(colorScheme = lightColorScheme(
-        primary = Navy,
-        secondary = Teal,
-        background = Color(0xFFF4F6F8),
-        surface = Color.White
-    )) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                item {
+private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, String>?) {
+    var selected by remember { mutableStateOf("Dashboard") }
+    var refresh by remember { mutableIntStateOf(0) }
+    var editing by remember { mutableStateOf<AppRecord?>(null) }
+    var showForm by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val saved = copyFile(uri)
+            if (saved != null) {
+                val json = JSONObject().apply {
+                    put("name", saved.second); put("filePath", saved.first)
+                    put("fileType", saved.second.substringAfterLast('.', "file"))
+                    put("notes", "Imported on this device")
+                }
+                database.saveRecord("media_asset", null, json)
+                refresh++
+                notice = "File copied into app storage."
+            } else notice = "Could not import this file."
+        }
+    }
+    MaterialTheme(colorScheme = lightColorScheme(primary = Navy, secondary = Teal,
+        background = Color(0xFFF4F6F8), surface = Color.White)) {
+        Scaffold(
+            topBar = {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
                     Text("CHISHTI & SONS", color = Teal, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Text("Real Estate Manager", color = Navy, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                    Text("Your business, available offline.", color = Muted, fontSize = 14.sp)
+                    Text(if (selected == "Dashboard") "Real Estate Manager" else selected,
+                        color = Navy, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    if (selected != "Dashboard") TextButton(onClick = { selected = "Dashboard" }) { Text("← Dashboard") }
                 }
-                item {
-                    Card(
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Navy)
-                    ) {
-                        Column(Modifier.padding(20.dp)) {
-                            Text("DEVICE STATUS", color = Color(0xFFB9D8D8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(8.dp))
-                            Text("Local database ready", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Offline-first • Android 17 ready • Sync not connected", color = Color(0xFFD5DFE8), fontSize = 12.sp)
+            },
+            floatingActionButton = {
+                if (selected in moduleTypes.keys && selected != "Documents & Media") {
+                    FloatingActionButton(onClick = { editing = null; showForm = true }) { Text("+", fontSize = 26.sp) }
+                }
+            },
+            bottomBar = {
+                if (selected != "Dashboard") {
+                    NavigationBar {
+                        NavigationBarItem(selected = selected == "Dashboard", onClick = { selected = "Dashboard" },
+                            icon = { Text("⌂") }, label = { Text("Home") })
+                        NavigationBarItem(selected = false, onClick = { selected = "Properties" },
+                            icon = { Text("▦") }, label = { Text("Properties") })
+                        NavigationBarItem(selected = false, onClick = { selected = "Clients" },
+                            icon = { Text("♙") }, label = { Text("Clients") })
+                    }
+                }
+            }
+        ) { padding ->
+            if (selected == "Dashboard") {
+                DashboardScreen(database, refresh, Modifier.padding(padding)) { selected = it }
+            } else if (selected == "Documents & Media") {
+                RecordsScreen(database, selected, refresh, Modifier.padding(padding),
+                    onEdit = { editing = it; showForm = true },
+                    onArchive = { database.archiveRecord(it); refresh++ },
+                    onImport = { pickFile.launch(arrayOf("*/*")) })
+            } else {
+                RecordsScreen(database, selected, refresh, Modifier.padding(padding),
+                    onEdit = { editing = it; showForm = true },
+                    onArchive = { database.archiveRecord(it); refresh++ },
+                    onImport = null)
+            }
+        }
+    }
+    if (showForm && selected in moduleTypes.keys) {
+        RecordDialog(selected, editing, onDismiss = { showForm = false }) { json ->
+            database.saveRecord(moduleTypes.getValue(selected), editing?.id, json)
+            refresh++
+            showForm = false
+            notice = "Saved on this phone."
+        }
+    }
+    if (notice.isNotBlank()) {
+        AlertDialog(onDismissRequest = { notice = "" }, confirmButton = {
+            TextButton(onClick = { notice = "" }) { Text("OK") }
+        }, title = { Text("Chishti & Sons") }, text = { Text(notice) })
+    }
+}
+
+@Composable
+private fun DashboardScreen(database: AppDatabase, refresh: Int, modifier: Modifier, onOpen: (String) -> Unit) {
+    Column(modifier.fillMaxSize()) {
+        LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Navy)) {
+                    Column(Modifier.padding(20.dp)) {
+                        Text("OFFLINE WORKSPACE", color = Color(0xFFB9D8D8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Your business, on this device.", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Local records: ${database.totalActiveCount()}  •  Pending sync changes: ${database.pendingChangeCount()}",
+                            color = Color(0xFFD5DFE8), fontSize = 12.sp)
+                    }
+                }
+            }
+            item { Text("WORKSPACE MODULES", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            items(moduleTypes.keys.toList()) { module ->
+                Card(onClick = { onOpen(module) }, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(module, color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Text(moduleDescriptions[module] ?: "", color = Muted, fontSize = 12.sp)
                         }
+                        Text(database.activeRecordCount(moduleTypes.getValue(module)).toString() + "  ›",
+                            color = Teal, fontWeight = FontWeight.Bold)
                     }
                 }
-                item {
-                    Text("WORKSPACE", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ModuleCard("Properties", "Property listings and availability", database.activeRecordCount("property").toString())
-                        ModuleCard("Clients", "Buyers, sellers, landlords and tenants", database.activeRecordCount("contact").toString())
-                        ModuleCard("Deals", "Sales, rentals and deal progress", database.activeRecordCount("deal").toString())
-                        ModuleCard("Finance", "Manual income, expenses and payments", database.activeRecordCount("ledger_entry").toString())
-                        ModuleCard("Meetings", "Visits, calls and follow-ups", database.activeRecordCount("meeting").toString())
-                        ModuleCard("Documents & Media", "Photos, videos and documents", "0")
-                    }
-                }
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("DEVICE SYNCHRONISATION", color = Navy, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(6.dp))
-                            Text("Pairing and data transfer will be enabled after the Windows LAN service and secure Android client are implemented and tested.", color = Muted, fontSize = 13.sp)
-                        }
-                    }
+            }
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Text("Data remains on this phone. Pairing and transfer will be enabled only after secure Wi-Fi sync is implemented.",
+                        Modifier.padding(16.dp), color = Muted, fontSize = 13.sp)
                 }
             }
         }
@@ -100,21 +184,138 @@ private fun ChishtiApp(database: AppDatabase) {
 }
 
 @Composable
-private fun ModuleCard(title: String, description: String, count: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text(description, color = Muted, fontSize = 12.sp)
+private fun RecordsScreen(database: AppDatabase, module: String, refresh: Int, modifier: Modifier,
+                          onEdit: (AppRecord) -> Unit, onArchive: (AppRecord) -> Unit,
+                          onImport: (() -> Unit)?) {
+    val records = remember(module, refresh) { database.listRecords(moduleTypes.getValue(module)) }
+    var query by remember { mutableStateOf("") }
+    val filtered = records.filter { record ->
+        record.data.toString().contains(query, ignoreCase = true)
+    }
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Search ${module.lowercase()}") }, singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("${filtered.size} active records", color = Muted, fontSize = 13.sp)
+            if (onImport != null) TextButton(onClick = onImport) { Text("＋ Import file") }
+        }
+        LazyColumn(contentPadding = PaddingValues(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(filtered, key = { it.id }) { record ->
+                val heading = firstValue(record.data, listOf("title", "name", "subject", "description", "category"), module.removeSuffix("s"))
+                val details = record.data.keys().asSequence().filter { it !in listOf("title", "name", "subject", "description") }
+                    .mapNotNull { key -> record.data.optString(key).takeIf { it.isNotBlank() && it != "null" }?.let { "${key.replaceFirstChar { c -> c.uppercase() }}: $it" } }
+                    .take(4).joinToString("  •  ")
+                Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.fillMaxWidth().padding(15.dp)) {
+                        Text(heading, color = Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        if (details.isNotBlank()) Text(details, color = Muted, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { onEdit(record) }) { Text("Edit") }
+                            TextButton(onClick = { onArchive(record) }) { Text("Archive", color = Color(0xFFB45309)) }
+                        }
+                    }
+                }
             }
-            Text(count, color = Teal, fontWeight = FontWeight.Bold)
+            if (filtered.isEmpty()) item {
+                Text(if (query.isBlank()) "No records yet. Tap + to add the first one."
+                    else "No matching records.", color = Muted, modifier = Modifier.padding(18.dp))
+            }
         }
     }
+}
+
+private fun firstValue(json: JSONObject, keys: List<String>, fallback: String): String {
+    for (key in keys) json.optString(key).takeIf { it.isNotBlank() && it != "null" }?.let { return it }
+    return fallback
+}
+
+private data class FieldSpec(val key: String, val label: String, val options: List<String> = emptyList())
+
+private fun fieldsFor(module: String): List<FieldSpec> = when (module) {
+    "Properties" -> listOf(
+        FieldSpec("title", "Property title *"), FieldSpec("category", "Category", listOf("House", "Plot", "Apartment", "Commercial")),
+        FieldSpec("listingType", "Listing type", listOf("For Sale", "For Rent")), FieldSpec("location", "Location *"),
+        FieldSpec("area", "Area / size *"), FieldSpec("areaUnit", "Area unit", listOf("Marla", "Kanal", "Square Feet", "Square Yards")),
+        FieldSpec("price", "Price (PKR) *"), FieldSpec("status", "Status", listOf("Available", "Reserved", "Sold", "Rented")),
+        FieldSpec("ownerName", "Owner name"), FieldSpec("ownerPhone", "Owner phone"), FieldSpec("description", "Description / notes")
+    )
+    "Clients" -> listOf(
+        FieldSpec("name", "Full name *"), FieldSpec("role", "Client role", listOf("Buyer", "Seller", "Landlord", "Tenant", "Investor", "Other")),
+        FieldSpec("phone", "Phone number *"), FieldSpec("alternatePhone", "Alternate phone"), FieldSpec("email", "Email"),
+        FieldSpec("address", "Address"), FieldSpec("notes", "Notes")
+    )
+    "Deals" -> listOf(
+        FieldSpec("title", "Deal title *"), FieldSpec("dealType", "Deal type", listOf("Sale", "Rental")),
+        FieldSpec("property", "Property / reference"), FieldSpec("client", "Client / party"),
+        FieldSpec("amount", "Deal amount (PKR) *"), FieldSpec("monthlyRent", "Monthly rent (PKR)"),
+        FieldSpec("deposit", "Refundable deposit (PKR)"), FieldSpec("commission", "Agency commission (PKR)"),
+        FieldSpec("startDate", "Start date"), FieldSpec("endDate", "End date"),
+        FieldSpec("status", "Status", listOf("Lead", "Negotiation", "Reserved", "Completed", "Cancelled")),
+        FieldSpec("notes", "Notes")
+    )
+    "Finance" -> listOf(
+        FieldSpec("entryType", "Entry type", listOf("Income", "Expense", "Commission received", "Agent payout")),
+        FieldSpec("category", "Category", listOf("Commission", "Salary", "Salary advance", "Office rent", "Utilities", "Internet/Phone", "Marketing", "Petrol", "Repairs", "Office supplies", "Other")),
+        FieldSpec("title", "Description *"), FieldSpec("amount", "Total amount (PKR) *"),
+        FieldSpec("paidAmount", "Paid amount (PKR)"), FieldSpec("dueDate", "Due date"),
+        FieldSpec("paymentDate", "Payment date"), FieldSpec("paymentMethod", "Payment method", listOf("Cash", "Bank transfer", "JazzCash", "EasyPaisa", "Other")),
+        FieldSpec("reference", "Reference / deal"), FieldSpec("notes", "Notes")
+    )
+    "Meetings" -> listOf(
+        FieldSpec("subject", "Meeting / follow-up title *"), FieldSpec("person", "Client / person"),
+        FieldSpec("phone", "Contact phone"), FieldSpec("meetingType", "Type", listOf("Property visit", "Client meeting", "Call", "Follow-up", "Other")),
+        FieldSpec("date", "Date (YYYY-MM-DD) *"), FieldSpec("time", "Time"), FieldSpec("location", "Location"),
+        FieldSpec("status", "Status", listOf("Planned", "Completed", "Cancelled", "Follow-up required")),
+        FieldSpec("notes", "Notes")
+    )
+    else -> listOf(FieldSpec("name", "Document name *"), FieldSpec("fileType", "File type"),
+        FieldSpec("filePath", "Local file path"), FieldSpec("relatedRecord", "Related property / deal"),
+        FieldSpec("notes", "Notes"))
+}
+
+@Composable
+private fun RecordDialog(module: String, initial: AppRecord?, onDismiss: () -> Unit, onSave: (JSONObject) -> Unit) {
+    val specs = fieldsFor(module)
+    val values = remember(initial?.id, module) {
+        specs.associate { it.key to (initial?.data?.optString(it.key).orEmpty().takeUnless { v -> v == "null" } ?: "") }.toMutableStateMap()
+    }
+    var error by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Add ${module.removeSuffix("s")}" else "Edit record") },
+        text = {
+            LazyColumn(modifier = Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(specs, key = { it.key }) { spec ->
+                    if (spec.options.isNotEmpty()) {
+                        var expanded by remember(spec.key) { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+                            OutlinedTextField(value = values[spec.key] ?: spec.options.first(), onValueChange = {},
+                                readOnly = true, label = { Text(spec.label) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                spec.options.forEach { option ->
+                                    DropdownMenuItem(text = { Text(option) }, onClick = { values[spec.key] = option; expanded = false })
+                                }
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(value = values[spec.key] ?: "", onValueChange = { values[spec.key] = it },
+                            label = { Text(spec.label) }, modifier = Modifier.fillMaxWidth(),
+                            minLines = if (spec.key in listOf("notes", "description", "address")) 2 else 1,
+                            singleLine = spec.key !in listOf("notes", "description", "address"))
+                    }
+                }
+                if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val required = specs.filter { it.label.endsWith("*") }
+                val missing = required.firstOrNull { values[it.key].isNullOrBlank() }
+                if (missing != null) error = "Please complete: ${missing.label.removeSuffix(" *")}"
+                else onSave(JSONObject().apply { specs.forEach { put(it.key, values[it.key] ?: "") } })
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
