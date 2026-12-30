@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Building2, Save, ShieldCheck, Laptop, Database, Download, Upload, AlertTriangle } from "lucide-react";
+import { Building2, Save, ShieldCheck, Laptop, Database, Download, Upload, AlertTriangle, RefreshCw, Smartphone, Link2 } from "lucide-react";
 
 const emptyProfile = { businessName: "Chishti & Sons Real Estate", tagline: "", phone: "", email: "", address: "", city: "", notes: "" };
 
@@ -13,6 +13,8 @@ export default function SettingsPage() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
   const [backupError, setBackupError] = useState("");
+  const [syncInfo, setSyncInfo] = useState(null);
+  const [syncStatus, setSyncStatus] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -25,6 +27,7 @@ export default function SettingsPage() {
       .catch(err => { if (active) setError(err.message || "Could not load business profile."); })
       .finally(() => { if (active) setLoading(false); });
     window.chishti.getAppInfo?.().then(value => { if (active) setAppInfo(value); }).catch(() => {});
+    Promise.all([window.chishti.getSyncDeviceInfo?.(),window.chishti.getSyncStatus?.()]).then(([device,status])=>{if(active){setSyncInfo(device);setSyncStatus(status);}}).catch(()=>{});
     return () => { active = false; };
   }, []);
 
@@ -94,6 +97,17 @@ export default function SettingsPage() {
             <div><Laptop size={16}/><span><small>Platform / version</small><b>{appInfo ? appInfo.platform + " · " + appInfo.appVersion : "Loading…"}</b></span></div>
           </div>
           <p className="settings-hint">Local database location: {appInfo?.databasePath || "Loading…"}</p>
+        </section>
+        <section className="panel settings-device-panel sync-foundation-panel">
+          <div className="panel-heading"><div><h2>Device synchronisation</h2><p>Local sync identity and change tracking foundation.</p></div><RefreshCw size={18}/></div>
+          <div className="sync-device-card"><div className="sync-device-icon"><Laptop size={19}/></div><div><small>This Windows device</small><b>{syncInfo?.deviceName || appInfo?.deviceName || "Loading…"}</b><span>{syncInfo?.platform || appInfo?.platform || "desktop"} · Local database</span></div><span className="sync-ready-label">Identity ready</span></div>
+          <div className="sync-foundation-metrics">
+            <div><small>Device ID</small><code>{syncInfo?.deviceId || "Preparing…"}</code></div>
+            <div><small>Changes waiting to sync</small><b>{syncStatus?.pendingChanges ?? "—"}</b></div>
+            <div><small>Paired devices</small><b>{syncStatus?.pairedDevices ?? 0}</b></div>
+            <div><small>Open conflicts</small><b>{syncStatus?.openConflicts ?? 0}</b></div>
+          </div>
+          <div className="sync-next-note"><Smartphone size={16}/><span><b>Pairing and Wi-Fi transfer are not enabled yet.</b><small>This stage records changes to core business records locally. No data is sent over the network, and nothing is uploaded to a cloud service.</small></span></div>
         </section>
         <section className="panel settings-device-panel backup-panel">
           <div className="panel-heading"><div><h2>Backup & restore</h2><p>Protect your V3 records with a separate database backup.</p></div><ShieldCheck size={18}/></div>
