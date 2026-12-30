@@ -220,6 +220,16 @@ export default function App() {
     await window.chishti.saveFinanceEntry(form);
     await refresh();
   };
+  const listFinancePayments = async entryId => {
+    if (!window.chishti) return [];
+    return window.chishti.listFinancePayments(entryId);
+  };
+  const addFinancePayment = async payment => {
+    if (!window.chishti) throw new Error("Payment history is available in the Windows desktop app.");
+    const result = await window.chishti.addFinancePayment(payment);
+    await refresh();
+    return result;
+  };
   const archiveFinanceEntry = async entry => {
     if (!window.chishti || !window.confirm(`Archive "${entry.title}"? It will be hidden from the active finance register.`)) return;
     try { await window.chishti.archiveFinanceEntry(entry.id); await refresh(); }
@@ -304,7 +314,7 @@ export default function App() {
             </article>)}
           </section> : <section className="properties-empty"><div className="empty-illustration"><Building2 size={27}/></div><h2>{properties.length ? "No matching properties" : "Your property portfolio starts here"}</h2><p>{properties.length ? "Try another search term or filter." : "Add your first property to start building your portfolio."}</p>{!properties.length && <button className="outline-button" onClick={openNewProperty}><Plus size={16}/> Add first property</button>}</section>}
           <div className="module-footnote"><ShieldCheck size={15}/> Property records are saved locally on this Windows device.</div>
-        </> : active === "Deals" ? <DealsPage deals={deals} properties={properties} clients={clients} onSave={saveDeal} onArchive={archiveDeal}/> : active === "Finance" ? <FinancePage entries={financeEntries} properties={properties} clients={clients} deals={deals} onSave={saveFinanceEntry} onArchive={archiveFinanceEntry} onDelete={deleteFinanceEntry}/> : active === "Settings" ? <SettingsPage/> : active === "Overview" ? <>
+        </> : active === "Deals" ? <DealsPage deals={deals} properties={properties} clients={clients} onSave={saveDeal} onArchive={archiveDeal}/> : active === "Finance" ? <FinancePage entries={financeEntries} properties={properties} clients={clients} deals={deals} onSave={saveFinanceEntry} onArchive={archiveFinanceEntry} onDelete={deleteFinanceEntry} onListPayments={listFinancePayments} onAddPayment={addFinancePayment}/> : active === "Settings" ? <SettingsPage/> : active === "Overview" ? <>
           <section className="welcome-row">
             <div><div className="eyebrow">YOUR BUSINESS, IN ONE PLACE</div><h1>Good to see you.</h1><p>Manage your properties, clients and business with clarity.</p></div>
             <button className="primary-button" onClick={() => setActive("Properties")}><Plus size={17}/> Add a property</button>
