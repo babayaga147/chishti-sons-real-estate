@@ -26,7 +26,8 @@ class SyncCredentialStore(context: Context) {
         val certificateSha256: String,
         val bearerToken: String,
         val desktopDeviceId: String,
-        val desktopName: String
+        val desktopName: String,
+        val pairingRequestId: String
     )
 
     fun save(pairing: Pairing) {
@@ -40,6 +41,7 @@ class SyncCredentialStore(context: Context) {
             put("bearerToken", pairing.bearerToken)
             put("desktopDeviceId", pairing.desktopDeviceId)
             put("desktopName", pairing.desktopName)
+            put("pairingRequestId", pairing.pairingRequestId)
         }.toString()
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
@@ -66,7 +68,8 @@ class SyncCredentialStore(context: Context) {
                 certificateSha256 = json.getString("certificateSha256"),
                 bearerToken = json.getString("bearerToken"),
                 desktopDeviceId = json.getString("desktopDeviceId"),
-                desktopName = json.getString("desktopName")
+                desktopName = json.getString("desktopName"),
+                pairingRequestId = json.optString("pairingRequestId")
             )
         } catch (_: Exception) {
             clear()
