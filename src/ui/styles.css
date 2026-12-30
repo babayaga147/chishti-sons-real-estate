@@ -112,3 +112,12 @@
 .settings-info-grid b{font-size:11px;color:#34404b;overflow-wrap:anywhere}
 .settings-device-panel>.settings-hint{overflow-wrap:anywhere;line-height:1.6}
 @media(max-width:650px){.settings-info-grid{grid-template-columns:1fr}}
+
+
+/* Backup and restore settings */
+.backup-explainer{display:flex;align-items:flex-start;gap:12px;margin:18px 0;padding:14px;background:#f8f9fa;border:1px solid #edf0f2;border-radius:8px;color:#9a805e}
+.backup-explainer p{margin:0;color:#7f8c99;font-size:11px;line-height:1.65}
+.backup-explainer b{color:#34465a}
+.backup-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
+.backup-warning{display:flex;align-items:flex-start;gap:7px;line-height:1.6;margin-top:13px}
+.backup-warning svg{flex-shrink:0;color:#b08b5b;margin-top:1px}
