@@ -66,3 +66,21 @@ The first additive migration has been committed:
 - No network listener or transfer has been added.
 
 This is a first migration pass, not a transport release. It still requires testing on both a fresh database and an existing populated database, plus review of every mutation path before any sync endpoint is enabled.
+
+
+## Installation identity protection — implementation pass
+
+The desktop now keeps a local installation marker outside the SQLite database backup:
+- `local-installation-id.txt` in the Electron user-data directory.
+- On startup, the marker is compared with the database's `sync_device_id`.
+- The normal V3 Restore Backup workflow performs the same check immediately after reopening the restored database.
+- If they differ, the app rotates to a new device ID, marks every inherited peer as untrusted, clears peer cursors, and registers the current installation.
+- Existing journal events retain their original source-device attribution. Events from another installation are held and excluded from the current device's pending outbound query.
+- Existing business records, commission history, finance history, media metadata, and conflicts are not deleted by identity rotation.
+
+Important limits:
+- This protects the app's supported SQLite backup/restore workflow across already-initialized installations.
+- Copying an entire Electron user-data directory, including the local marker, is outside this protection and must not be used to clone an installation.
+- A database restored from another device needs a deliberate baseline/reconciliation policy before its inherited changes can be synchronized.
+- No LAN listener, pairing, or record transfer is enabled by this change.
+- This implementation still requires a controlled restore test on a second initialized Windows installation before it is considered validated.
