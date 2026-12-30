@@ -191,7 +191,7 @@ export default function SettingsPage() {
           <div className="sync-next-note"><Smartphone size={16}/><span><b>Private Wi-Fi sync service</b><small>Starts an encrypted HTTPS listener on this PC's private Wi-Fi IPv4 address. Pairing requires the one-time code and your approval here. Only paired devices can exchange records.</small></span></div>
           <div className="backup-actions">
             <button className="primary-button" type="button" onClick={startPairing} disabled={pairBusy}>{pairBusy ? "Please wait…" : pairingInfo ? "Restart pairing" : "Start secure pairing"}</button>
-            {pairingInfo && <button className="outline-button" type="button" onClick={stopPairing} disabled={pairBusy}>Stop sync service</button>}
+            {syncStatus?.transport?.state === "listening" && <button className="outline-button" type="button" onClick={stopPairing} disabled={pairBusy}>Stop sync service</button>}
           </div>
           {pairError && <div className="form-error" role="alert">{pairError}</div>}
           {pairingInfo && <div className="settings-success" role="status">
