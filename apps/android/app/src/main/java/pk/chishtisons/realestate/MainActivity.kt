@@ -14,6 +14,12 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -168,18 +174,24 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
                 }
             }
         ) { padding ->
-            if (selected == "Dashboard") {
-                DashboardScreen(database, refresh, Modifier.padding(padding)) { selected = it }
-            } else if (selected == "Documents & Media") {
-                RecordsScreen(database, selected, refresh, Modifier.padding(padding),
-                    onEdit = { editing = it; showForm = true },
-                    onArchive = { database.archiveRecord(it); refresh++ },
-                    onImport = { pickFile.launch(arrayOf("*/*")) })
-            } else {
-                RecordsScreen(database, selected, refresh, Modifier.padding(padding),
-                    onEdit = { editing = it; showForm = true },
-                    onArchive = { database.archiveRecord(it); refresh++ },
-                    onImport = null)
+            AnimatedContent(targetState = selected, label = "module-slide",
+                transitionSpec = {
+                    (slideInHorizontally { it / 6 } + fadeIn(tween(240))) togetherWith
+                        (slideOutHorizontally { -it / 10 } + fadeOut(tween(180)))
+                }) { screen ->
+                if (screen == "Dashboard") {
+                    DashboardScreen(database, refresh, Modifier.padding(padding)) { selected = it }
+                } else if (screen == "Documents & Media") {
+                    RecordsScreen(database, screen, refresh, Modifier.padding(padding),
+                        onEdit = { editing = it; showForm = true },
+                        onArchive = { database.archiveRecord(it); refresh++ },
+                        onImport = { pickFile.launch(arrayOf("*/*")) })
+                } else {
+                    RecordsScreen(database, screen, refresh, Modifier.padding(padding),
+                        onEdit = { editing = it; showForm = true },
+                        onArchive = { database.archiveRecord(it); refresh++ },
+                        onImport = null)
+                }
             }
         }
     }
