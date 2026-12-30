@@ -27,7 +27,7 @@ Legacy IndexedDB data must be exported and mapped before importing. Never point 
 ## Synchronisation progress
 - [x] Stable local device identity
 - [x] SQLite change journal for contacts, properties, deals, finance entries and meetings
-- [x] Local sync status and conflict-count foundation in Settings
+- [x] Local sync status, conflict count and privacy-safe recent activity log in Settings
 - [x] Journal coverage for commission, payment history and media metadata (media bytes and business profile remain separate)
 - [ ] Implement secure device pairing and encrypted local Wi-Fi transport
 - [ ] Bidirectional apply/acknowledgement protocol and conflict review
