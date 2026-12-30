@@ -110,7 +110,7 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
                                 when (finalStatus.optString("status")) {
                                     "approved" -> pendingApproval = SyncCredentialStore.Pairing(
                                         host, selectedPort, fingerprint, finalStatus.getString("bearerToken"),
-                                        finalStatus.getString("desktopDeviceId"), finalStatus.optString("desktopName", "Windows PC")
+                                        finalStatus.getString("desktopDeviceId"), finalStatus.optString("desktopName", "Windows PC"), requestId
                                     )
                                     "rejected" -> throw IllegalStateException("The Windows user rejected this pairing request.")
                                     else -> throw IllegalStateException("Pairing did not complete. Try a new invitation.")
@@ -170,6 +170,16 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
                                     withContext(Dispatchers.IO) {
                                         database.registerTrustedSyncPeer(candidate.desktopDeviceId, candidate.desktopName, "windows")
                                         credentialStore.save(candidate)
+                                        runCatching {
+                                            SyncTransportClient.post(candidate.host, candidate.port,
+                                                candidate.certificateSha256, candidate.bearerToken,
+                                                "/v1/pair/complete", JSONObject().apply {
+                                                    put("protocolVersion", 1)
+                                                    put("requestId", UUID.randomUUID().toString())
+                                                    put("senderDeviceId", database.getSyncDeviceId())
+                                                    put("pairRequestId", candidate.pairingRequestId)
+                                                })
+                                        }
                                     }
                                     pairing = credentialStore.load()
                                     pendingApproval = null
