@@ -121,3 +121,30 @@
 .backup-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
 .backup-warning{display:flex;align-items:flex-start;gap:7px;line-height:1.6;margin-top:13px}
 .backup-warning svg{flex-shrink:0;color:#b08b5b;margin-top:1px}
+
+
+/* Finance register */
+.finance-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:18px 0}
+.finance-total{background:#fff;border:1px solid #e9edf0;border-radius:10px;padding:17px 18px;min-width:0}
+.finance-total>div{display:flex;align-items:center;justify-content:space-between;color:#8b98a5;font-size:11px}
+.finance-total>div svg{color:#b08b5b}
+.finance-total>strong{display:block;margin:13px 0 5px;color:#2d3d4e;font-size:clamp(17px,2vw,23px);font-weight:700;overflow-wrap:anywhere}
+.finance-total>small{font-size:10px;color:#9aa5af}
+.finance-list{display:grid;gap:9px}
+.finance-entry{display:flex;align-items:center;gap:13px;background:#fff;border:1px solid #e9edf0;border-radius:9px;padding:14px 15px;min-width:0}
+.finance-entry-icon{width:36px;height:36px;flex:0 0 36px;border-radius:9px;display:grid;place-items:center}
+.finance-entry-icon.income{background:#edf5ef;color:#578467}
+.finance-entry-icon.expense{background:#f8eeee;color:#a45f5f}
+.finance-entry-main{flex:1;min-width:0}
+.finance-entry-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.finance-entry-title b{font-size:12px;color:#34465a}
+.finance-entry-title span{font-size:9px;color:#9a805e;background:#f8f6f1;padding:4px 7px;border-radius:5px}
+.finance-entry-main p{margin:5px 0 3px;font-size:10px;color:#84909d}
+.finance-entry-main small{display:block;margin-top:3px;font-size:9px;color:#9aa5af;overflow-wrap:anywhere}
+.finance-amount{white-space:nowrap;font-size:13px}
+.finance-amount.income-text{color:#578467}
+.finance-amount.expense-text{color:#a45f5f}
+.finance-entry-actions{display:flex;gap:4px;margin-left:4px}
+.finance-entry-actions button{width:29px;height:29px;border:0;border-radius:6px;background:#f7f8f9;color:#84909d;display:grid;place-items:center;cursor:pointer}
+.finance-entry-actions button:hover{background:#f3f0e9;color:#8b6d43}
+@media(max-width:850px){.finance-summary{grid-template-columns:1fr}.finance-entry{align-items:flex-start;flex-wrap:wrap}.finance-entry-main{min-width:calc(100% - 52px)}.finance-amount{margin-left:49px}.finance-entry-actions{margin-left:auto}}
