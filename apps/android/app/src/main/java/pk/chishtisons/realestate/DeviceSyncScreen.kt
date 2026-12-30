@@ -148,10 +148,27 @@ fun DeviceSyncScreen(database: AppDatabase, modifier: Modifier = Modifier) {
                         if (busy) CircularProgressIndicator() else Text("Sync now")
                     }
                     TextButton(onClick = {
-                        credentialStore.clear()
-                        pairing = null
-                        message = "This phone's saved pairing credentials were cleared. Remove this phone from Windows too."
-                    }, enabled = !busy) { Text("Clear pairing on this phone") }
+                        scope.launch {
+                            busy = true; error = ""
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    SyncTransportClient.post(pairing!!.host, pairing!!.port,
+                                        pairing!!.certificateSha256, pairing!!.bearerToken,
+                                        "/v1/pair/revoke", JSONObject().apply {
+                                            put("protocolVersion", 1)
+                                            put("requestId", UUID.randomUUID().toString())
+                                            put("senderDeviceId", database.getSyncDeviceId())
+                                        })
+                                    database.revokeTrustedSyncPeer(pairing!!.desktopDeviceId)
+                                    credentialStore.clear()
+                                }
+                                pairing = null
+                                message = "Pairing was revoked on both devices."
+                            } catch (exception: Exception) {
+                                error = exception.message ?: "Could not revoke pairing. Keep the saved connection until the PC is reachable."
+                            } finally { busy = false }
+                        }
+                    }, enabled = !busy) { Text("Revoke pairing") }
                 }
             }
         }
