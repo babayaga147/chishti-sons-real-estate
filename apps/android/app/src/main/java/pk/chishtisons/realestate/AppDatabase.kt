@@ -528,6 +528,17 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
             arrayOf(peerId,name,platform,now,now))
     }
 
+    fun revokeTrustedSyncPeer(peerId: String) {
+        require(peerId.isNotBlank() && peerId != getSyncDeviceId())
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL("UPDATE sync_devices SET trusted=0 WHERE device_id=?", arrayOf(peerId))
+            db.execSQL("DELETE FROM sync_peer_state WHERE peer_device_id=?", arrayOf(peerId))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
     fun exportPendingSyncChangesForPeer(peerId: String, limit: Int = 200): JSONArray {
         require(peerId.isNotBlank() && peerId != getSyncDeviceId() && limit in 1..1000)
         val trusted = readableDatabase.rawQuery("SELECT trusted FROM sync_devices WHERE device_id=?", arrayOf(peerId)).use { c -> c.moveToFirst() && c.getInt(0) == 1 }
