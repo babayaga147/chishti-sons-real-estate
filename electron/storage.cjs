@@ -22,6 +22,23 @@ function openDatabase(filePath) {
       deleted_at TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS media_assets (
+      id TEXT PRIMARY KEY,
+      file_name TEXT NOT NULL,
+      stored_name TEXT NOT NULL UNIQUE,
+      file_path TEXT NOT NULL,
+      mime_type TEXT NOT NULL DEFAULT '',
+      file_size INTEGER NOT NULL DEFAULT 0,
+      category TEXT NOT NULL DEFAULT 'Other',
+      description TEXT NOT NULL DEFAULT '',
+      property_id TEXT,
+      client_id TEXT,
+      deal_id TEXT,
+      created_at TEXT NOT NULL,
+      deleted_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at);
+    
     CREATE TABLE IF NOT EXISTS finance_payments (
       id TEXT PRIMARY KEY,
       ledger_entry_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
@@ -549,6 +566,43 @@ function openDatabase(filePath) {
       const result = db.prepare("DELETE FROM records WHERE id = ? AND record_type = 'ledger_entry'").run(String(id));
       if (!result.changes) throw new Error("This transaction could not be found.");
       return { success: true };
+    },
+    listMediaAssets() {
+      return db.prepare("SELECT id,file_name AS fileName,mime_type AS mimeType,file_size AS fileSize,category,description,property_id AS propertyId,client_id AS clientId,deal_id AS dealId,created_at AS createdAt FROM media_assets WHERE deleted_at IS NULL ORDER BY created_at DESC").all();
+    },
+    addMediaAsset(input) {
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      const asset = {
+        fileName: String(input.fileName || "").trim(),
+        storedName: String(input.storedName || "").trim(),
+        filePath: String(input.filePath || "").trim(),
+        mimeType: String(input.mimeType || "").slice(0,120),
+        fileSize: Number(input.fileSize || 0),
+        category: String(input.category || "Other"),
+        description: String(input.description || "").trim(),
+        propertyId: String(input.propertyId || ""),
+        clientId: String(input.clientId || ""),
+        dealId: String(input.dealId || "")
+      };
+      if (!asset.fileName || !asset.storedName || !asset.filePath) throw new Error("The selected file could not be saved.");
+      if (!Number.isSafeInteger(asset.fileSize) || asset.fileSize < 0) throw new Error("Invalid file size.");
+      if (!["Photo","Video","Document","Other"].includes(asset.category)) throw new Error("Choose a valid file category.");
+      if (asset.description.length > 500) throw new Error("Description is too long.");
+      if (asset.propertyId && !db.prepare("SELECT id FROM records WHERE id=? AND record_type='property' AND deleted_at IS NULL").get(asset.propertyId)) throw new Error("Select an active property.");
+      if (asset.clientId && !db.prepare("SELECT id FROM records WHERE id=? AND record_type='contact' AND deleted_at IS NULL").get(asset.clientId)) throw new Error("Select an active client.");
+      if (asset.dealId && !db.prepare("SELECT id FROM records WHERE id=? AND record_type='deal' AND deleted_at IS NULL").get(asset.dealId)) throw new Error("Select an active deal.");
+      db.prepare("INSERT INTO media_assets (id,file_name,stored_name,file_path,mime_type,file_size,category,description,property_id,client_id,deal_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+        .run(id,asset.fileName,asset.storedName,asset.filePath,asset.mimeType,asset.fileSize,asset.category,asset.description,asset.propertyId,asset.clientId,asset.dealId,now);
+      return {id,fileName:asset.fileName,mimeType:asset.mimeType,fileSize:asset.fileSize,category:asset.category,description:asset.description,propertyId:asset.propertyId,clientId:asset.clientId,dealId:asset.dealId,createdAt:now};
+    },
+    getMediaAsset(id) {
+      return db.prepare("SELECT id,file_name AS fileName,stored_name AS storedName,file_path AS filePath,mime_type AS mimeType,file_size AS fileSize,category,description,property_id AS propertyId,client_id AS clientId,deal_id AS dealId FROM media_assets WHERE id=? AND deleted_at IS NULL").get(String(id));
+    },
+    deleteMediaAsset(id) {
+      const result = db.prepare("UPDATE media_assets SET deleted_at=? WHERE id=? AND deleted_at IS NULL").run(new Date().toISOString(),String(id));
+      if (!result.changes) throw new Error("This file could not be found or is already removed.");
+      return {success:true};
     },
     listProperties() {
       return listPropertiesQuery.all().map(row => ({
