@@ -34,6 +34,15 @@ function openDatabase(filePath) {
     );
     CREATE INDEX IF NOT EXISTS idx_finance_payments_entry ON finance_payments(ledger_entry_id, payment_date, created_at);
 
+    CREATE TABLE IF NOT EXISTS deal_commissions (
+      id TEXT PRIMARY KEY,
+      deal_id TEXT NOT NULL UNIQUE,
+      data_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_deal_commissions_deal ON deal_commissions(deal_id);
+
     CREATE INDEX IF NOT EXISTS idx_records_type ON records(record_type);
     CREATE INDEX IF NOT EXISTS idx_records_updated ON records(updated_at);
 
@@ -263,6 +272,71 @@ function openDatabase(filePath) {
       `).run(now, now, id);
       if (!result.changes) throw new Error("This deal could not be found or is already archived.");
       return { success: true };
+    },
+    listDealCommissions() {
+      return db.prepare("SELECT id, deal_id AS dealId, data_json, created_at AS createdAt, updated_at AS updatedAt FROM deal_commissions ORDER BY updated_at DESC")
+        .all().map(row => ({ id: row.id, ...JSON.parse(row.data_json), dealId: row.dealId, createdAt: row.createdAt, updatedAt: row.updatedAt }));
+    },
+    saveDealCommission(input) {
+      const dealId = String(input.dealId || "");
+      const dealRow = db.prepare("SELECT id, data_json FROM records WHERE id = ? AND record_type = 'deal' AND deleted_at IS NULL").get(dealId);
+      if (!dealRow) throw new Error("Select an active deal before setting commission terms.");
+      const method = String(input.method || "Fixed");
+      const rate = String(input.rate ?? "").trim();
+      if (!["Fixed", "Percentage"].includes(method)) throw new Error("Choose Fixed or Percentage commission.");
+      if (!/^\d+(?:\.\d{1,2})?$/.test(rate) || Number(rate) <= 0 || (method === "Percentage" && Number(rate) > 100))
+        throw new Error("Enter a valid commission amount or percentage.");
+      if (!Array.isArray(input.payers) || !input.payers.length) throw new Error("Add at least one commission payer.");
+      const validMoney = v => /^\d+(?:\.\d{1,2})?$/.test(String(v ?? "")) && Number(v) > 0;
+      const payers = input.payers.map(p => {
+        const role = String(p.role || "");
+        if (!["Buyer", "Seller", "Landlord", "Tenant", "Other"].includes(role) || !validMoney(p.amount))
+          throw new Error("Each payer needs a valid role and agreed amount.");
+        return { role, amount: String(p.amount), receivedAmount: String(p.receivedAmount || "0") };
+      });
+      const agents = (Array.isArray(input.agents) ? input.agents : []).map(a => {
+        const name = String(a.name || "").trim(), shareAmount = String(a.shareAmount || "");
+        if (!name || name.length > 120 || !validMoney(shareAmount)) throw new Error("Each co-agent needs a name and a valid share amount.");
+        return { name, shareAmount };
+      });
+      const total = payers.reduce((n,p) => n + Number(p.amount), 0);
+      const otherShares = agents.reduce((n,a) => n + Number(a.shareAmount), 0);
+      if (otherShares > total + 0.000001) throw new Error("Co-agent shares cannot exceed the total agreed commission.");
+      const now = new Date().toISOString();
+      const existing = db.prepare("SELECT id, created_at FROM deal_commissions WHERE deal_id = ?").get(dealId);
+      const id = existing?.id || randomUUID();
+      const old = existing ? JSON.parse(db.prepare("SELECT data_json FROM deal_commissions WHERE id = ?").get(id).data_json) : null;
+      const record = { method, rate, payers: payers.map((p,i) => ({...p, receivedAmount: old?.payers?.[i]?.receivedAmount || p.receivedAmount})), agents, receipts: old?.receipts || [], notes: String(input.notes || "").trim() };
+      if (record.notes.length > 1500) throw new Error("Commission notes are too long.");
+      db.prepare(`INSERT INTO deal_commissions(id,deal_id,data_json,created_at,updated_at) VALUES(?,?,?,?,?)
+        ON CONFLICT(deal_id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at`)
+        .run(id, dealId, JSON.stringify(record), existing?.created_at || now, now);
+      return { id, dealId, ...record, createdAt: existing?.created_at || now, updatedAt: now };
+    },
+    addCommissionReceipt(input) {
+      const commissionId = String(input.commissionId || "");
+      const amount = String(input.amount ?? "").trim();
+      const payerIndex = Number(input.payerIndex);
+      const paymentDate = String(input.paymentDate || "").trim();
+      const paymentMethod = String(input.paymentMethod || "Cash");
+      const reference = String(input.reference || "").trim();
+      const notes = String(input.notes || "").trim();
+      if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) throw new Error("Enter a receipt amount greater than zero.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate))) throw new Error("Choose a valid receipt date.");
+      if (!["Cash","Bank transfer","Cheque","Online","Other"].includes(paymentMethod)) throw new Error("Choose a valid payment method.");
+      const row = db.prepare("SELECT * FROM deal_commissions WHERE id = ?").get(commissionId);
+      if (!row) throw new Error("Commission terms were not found.");
+      const record = JSON.parse(row.data_json);
+      const payer = record.payers[payerIndex];
+      if (!payer) throw new Error("Choose a valid commission payer.");
+      const remaining = Number(payer.amount) - Number(payer.receivedAmount || 0);
+      if (Number(amount) > remaining + 0.000001) throw new Error("Receipt exceeds this payer's outstanding commission.");
+      const receipt = { id: randomUUID(), payerRole: payer.role, payerIndex, amount, paymentDate, paymentMethod, reference, notes };
+      payer.receivedAmount = (Number(payer.receivedAmount || 0) + Number(amount)).toFixed(2).replace(/\.00$/, "");
+      record.receipts = [...(record.receipts || []), receipt];
+      const now = new Date().toISOString();
+      db.prepare("UPDATE deal_commissions SET data_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(record), now, commissionId);
+      return { ...receipt, receivedAmount: payer.receivedAmount };
     },
     listLedgerEntries() {
       return db.prepare(`
