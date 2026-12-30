@@ -35,7 +35,7 @@ async function createDatabaseBackup() {
     filters: [{ name: "SQLite database backup", extensions: ["sqlite"] }]
   });
   if (canceled || !filePath) return { canceled: true };
-  await database.pragma("wal_checkpoint(FULL)");
+  await database.checkpoint();
   await database.backup(filePath);
   return { success: true, filePath };
 }
@@ -62,7 +62,7 @@ async function restoreDatabaseBackup() {
   const activePath = databasePath();
   const safetyPath = path.join(app.getPath("userData"), `chishti-v3-before-restore-${stamp()}.sqlite`);
   const stagedPath = path.join(app.getPath("userData"), `chishti-v3-restore-staged-${stamp()}.sqlite`);
-  await database.pragma("wal_checkpoint(FULL)");
+  await database.checkpoint();
   await database.backup(safetyPath);
   await fs.copyFile(sourcePath, stagedPath);
   database.close();
