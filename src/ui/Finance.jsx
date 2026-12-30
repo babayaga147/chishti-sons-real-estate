@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Plus, Search, SlidersHorizontal, Wallet, Pencil, Archive, ShieldCheck, TrendingUp, TrendingDown, ArrowLeftRight, CalendarClock, CircleCheck, CircleAlert } from "lucide-react";
+import { Plus, Search, SlidersHorizontal, Wallet, Pencil, Archive, ShieldCheck, TrendingUp, TrendingDown, ArrowLeftRight, CalendarClock, CircleCheck, CircleAlert, Trash2 } from "lucide-react";
 
 const dateToday = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-"); };
 const money = value => new Intl.NumberFormat("en-PK", { style: "currency", currency: "PKR", maximumFractionDigits: 2 }).format(Number(value || 0));
