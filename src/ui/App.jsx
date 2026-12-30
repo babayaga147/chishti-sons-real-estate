@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import ClientsPage from "./Clients.jsx";
 import DealsPage from "./Deals.jsx";
+import FinancePage from "./Finance.jsx";
 import SettingsPage from "./Settings.jsx";
 import {
   LayoutDashboard, Building2, Users, Handshake, Wallet,
@@ -98,6 +99,7 @@ export default function App() {
   const [properties, setProperties] = useState([]);
   const [clients, setClients] = useState([]);
   const [deals, setDeals] = useState([]);
+  const [financeEntries, setFinanceEntries] = useState([]);
   const [clientQuery, setClientQuery] = useState("");
   const [clientFilter, setClientFilter] = useState("All");
   const [showClientForm, setShowClientForm] = useState(false);
@@ -117,18 +119,20 @@ export default function App() {
       setStatus({ database: "preview", dataMode: "preview" });
       return;
     }
-    const [nextStatus, nextSummary, nextProperties, nextClients, nextDeals] = await Promise.all([
+    const [nextStatus, nextSummary, nextProperties, nextClients, nextDeals, nextFinanceEntries] = await Promise.all([
       window.chishti.getStatus(),
       window.chishti.getDashboardSummary(),
       window.chishti.listProperties(),
       window.chishti.listClients(),
-      window.chishti.listDeals()
+      window.chishti.listDeals(),
+      window.chishti.listFinanceEntries()
     ]);
     setStatus(nextStatus);
     setSummary(nextSummary);
     setProperties(nextProperties);
     setClients(nextClients);
     setDeals(nextDeals);
+    setFinanceEntries(nextFinanceEntries);
   };
 
   useEffect(() => {
@@ -211,6 +215,17 @@ export default function App() {
     await window.chishti.saveDeal(form);
     await refresh();
   };
+  const saveFinanceEntry = async form => {
+    if (!window.chishti) throw new Error("Finance records can only be saved in the Windows desktop app.");
+    await window.chishti.saveFinanceEntry(form);
+    await refresh();
+  };
+  const archiveFinanceEntry = async entry => {
+    if (!window.chishti || !window.confirm(`Archive "${entry.title}"? It will be hidden from the active finance register.`)) return;
+    try { await window.chishti.archiveFinanceEntry(entry.id); await refresh(); }
+    catch (error) { setPageError(error.message || "The transaction could not be archived."); }
+  };
+
   const archiveDeal = async deal => {
     if (!window.chishti || !window.confirm(`Archive "${deal.title}"? It will be hidden from the active deal list.`)) return;
     try { await window.chishti.archiveDeal(deal.id); await refresh(); }
@@ -284,7 +299,7 @@ export default function App() {
             </article>)}
           </section> : <section className="properties-empty"><div className="empty-illustration"><Building2 size={27}/></div><h2>{properties.length ? "No matching properties" : "Your property portfolio starts here"}</h2><p>{properties.length ? "Try another search term or filter." : "Add your first property to start building your portfolio."}</p>{!properties.length && <button className="outline-button" onClick={openNewProperty}><Plus size={16}/> Add first property</button>}</section>}
           <div className="module-footnote"><ShieldCheck size={15}/> Property records are saved locally on this Windows device.</div>
-        </> : active === "Deals" ? <DealsPage deals={deals} properties={properties} clients={clients} onSave={saveDeal} onArchive={archiveDeal}/> : active === "Settings" ? <SettingsPage/> : active === "Overview" ? <>
+        </> : active === "Deals" ? <DealsPage deals={deals} properties={properties} clients={clients} onSave={saveDeal} onArchive={archiveDeal}/> : active === "Finance" ? <FinancePage entries={financeEntries} properties={properties} clients={clients} deals={deals} onSave={saveFinanceEntry} onArchive={archiveFinanceEntry}/> : active === "Settings" ? <SettingsPage/> : active === "Overview" ? <>
           <section className="welcome-row">
             <div><div className="eyebrow">YOUR BUSINESS, IN ONE PLACE</div><h1>Good to see you.</h1><p>Manage your properties, clients and business with clarity.</p></div>
             <button className="primary-button" onClick={() => setActive("Properties")}><Plus size={17}/> Add a property</button>
