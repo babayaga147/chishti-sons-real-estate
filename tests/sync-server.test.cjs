@@ -50,3 +50,99 @@ test("transport status never reports a stopped listener as ready", () => {
   const server = makeServer();
   assert.deepEqual(server.getTransportStatus(), { state: "stopped" });
 });
+
+const { Readable } = require("node:stream");
+const { openDatabase } = require("../electron/storage.cjs");
+
+function fakeHttpRequest(url, body, token) {
+  const request = Readable.from([Buffer.from(JSON.stringify(body))]);
+  request.method = "POST";
+  request.url = url;
+  request.headers = token ? { authorization: `Bearer ${token}` } : {};
+  return request;
+}
+
+function fakeHttpResponse() {
+  return {
+    headersSent: false,
+    destroyed: false,
+    statusCode: 0,
+    headers: {},
+    body: "",
+    writeHead(status, headers) { this.statusCode = status; this.headers = headers; this.headersSent = true; },
+    end(body) { this.body = String(body || ""); }
+  };
+}
+
+test("server rejects a paired phone trying to submit another device's changes", async () => {
+  const database = openDatabase(":memory:");
+  const server = new LocalSyncServer({
+    database, app: { getPath: () => "unused" }, safeStorage: {}, mainWindow: null
+  });
+  const token = crypto.randomBytes(32).toString("base64url");
+  server.peers.set("android-a", {
+    deviceId: "android-a", deviceName: "Synthetic Android", platform: "android",
+    tokenHash: crypto.createHash("sha256").update(token).digest("hex")
+  });
+  database.registerTrustedSyncPeer({ deviceId: "android-a", deviceName: "Synthetic Android", platform: "android" });
+  try {
+    const response = fakeHttpResponse();
+    await server.handle(fakeHttpRequest("/v1/sync/push", {
+      protocolVersion: 1, requestId: crypto.randomUUID(), senderDeviceId: "android-a",
+      changes: [{ changeId: "spoofed", sourceDeviceId: "another-device" }]
+    }, token), response);
+    assert.equal(response.statusCode, 403);
+    assert.equal(database.listContacts().length, 0);
+  } finally { database.close(); }
+});
+
+test("server applies trusted incoming changes and serves peer-specific outgoing changes", async () => {
+  const database = openDatabase(":memory:");
+  const server = new LocalSyncServer({
+    database, app: { getPath: () => "unused" }, safeStorage: {}, mainWindow: null
+  });
+  const token = crypto.randomBytes(32).toString("base64url");
+  server.peers.set("android-b", {
+    deviceId: "android-b", deviceName: "Synthetic Android B", platform: "android",
+    tokenHash: crypto.createHash("sha256").update(token).digest("hex")
+  });
+  database.registerTrustedSyncPeer({ deviceId: "android-b", deviceName: "Synthetic Android B", platform: "android" });
+  try {
+    const incoming = {
+      changeId: "android-change-1", recordId: "android-record-1", operation: "upsert",
+      revision: 1, sourceDeviceId: "android-b", entityType: "contact", baseRevision: 0,
+      journalVersion: 2, payload: {
+        id: "android-record-1", recordType: "contact",
+        data: { fullName: "Synthetic Android Contact", phone: "03000000000", email: "", clientType: "Buyer" },
+        createdAt: "2026-12-30T00:00:00.000Z", updatedAt: "2026-12-30T00:00:00.000Z"
+      }
+    };
+    const pushResponse = fakeHttpResponse();
+    await server.handle(fakeHttpRequest("/v1/sync/push", {
+      protocolVersion: 1, requestId: crypto.randomUUID(), senderDeviceId: "android-b",
+      changes: [incoming]
+    }, token), pushResponse);
+    assert.equal(pushResponse.statusCode, 200);
+    assert.deepEqual(JSON.parse(pushResponse.body).acceptedChangeIds, ["android-change-1"]);
+    assert.equal(database.listContacts()[0].fullName, "Synthetic Android Contact");
+
+    database.saveContact({ fullName: "Synthetic Windows Contact", phone: "03000000001" });
+    const pullResponse = fakeHttpResponse();
+    await server.handle(fakeHttpRequest("/v1/sync/pull", {
+      protocolVersion: 1, requestId: crypto.randomUUID(), senderDeviceId: "android-b", limit: 200
+    }, token), pullResponse);
+    assert.equal(pullResponse.statusCode, 200);
+    const changes = JSON.parse(pullResponse.body).changes;
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].sourceDeviceId, database.getSyncDeviceInfo().deviceId);
+
+    const ackResponse = fakeHttpResponse();
+    await server.handle(fakeHttpRequest("/v1/sync/ack", {
+      protocolVersion: 1, requestId: crypto.randomUUID(), senderDeviceId: "android-b",
+      changeIds: [changes[0].changeId]
+    }, token), ackResponse);
+    assert.equal(ackResponse.statusCode, 200);
+    assert.equal(JSON.parse(ackResponse.body).acknowledged, 1);
+    assert.equal(database.listPendingSyncChangesForPeer("android-b").length, 0);
+  } finally { database.close(); }
+});
