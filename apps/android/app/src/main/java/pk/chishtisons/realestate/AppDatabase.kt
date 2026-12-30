@@ -520,12 +520,22 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
 
 
     fun registerTrustedSyncPeer(peerId: String, name: String, platform: String) {
-        require(peerId.isNotBlank() && peerId != getSyncDeviceId() && name.isNotBlank())
+        require(peerId.isNotBlank() && peerId != getSyncDeviceId() && name.isNotBlank() && platform.isNotBlank())
+        val db = writableDatabase
         val now = Instant.now().toString()
-        writableDatabase.execSQL("""INSERT INTO sync_devices(device_id,device_name,platform,trusted,first_seen_at,last_seen_at)
-            VALUES(?,?,?,1,?,?) ON CONFLICT(device_id) DO UPDATE SET device_name=excluded.device_name,
-            platform=excluded.platform,trusted=1,last_seen_at=excluded.last_seen_at""",
-            arrayOf(peerId,name,platform,now,now))
+        db.beginTransaction()
+        try {
+            val updated = db.update("sync_devices", ContentValues().apply {
+                put("device_name", name); put("platform", platform); put("trusted", 1); put("last_seen_at", now)
+            }, "device_id=?", arrayOf(peerId))
+            if (updated == 0) {
+                db.insertOrThrow("sync_devices", null, ContentValues().apply {
+                    put("device_id", peerId); put("device_name", name); put("platform", platform)
+                    put("trusted", 1); put("first_seen_at", now); put("last_seen_at", now)
+                })
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 
     fun revokeTrustedSyncPeer(peerId: String) {
