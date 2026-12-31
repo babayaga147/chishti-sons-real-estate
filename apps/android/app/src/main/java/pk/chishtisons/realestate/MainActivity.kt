@@ -30,6 +30,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -95,37 +98,16 @@ private fun ChishtiLaunch(database: AppDatabase, copyFile: (Uri) -> Pair<String,
 
 @Composable
 private fun BrickIntroScreen() {
-    val progress by animateFloatAsState(1f, animationSpec = tween(1900), label = "brick-layers")
+    val progress by animateFloatAsState(1f, animationSpec = tween(1900), label = "house-reveal")
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-        Canvas(Modifier.size(190.dp, 160.dp)) {
-            val rows = 6; val cols = 5; val gap = 5.dp.toPx()
-            val bw = (size.width - gap * (cols - 1)) / cols
-            val bh = (size.height - gap * (rows - 1)) / rows
-            for (row in 0 until rows) for (col in 0 until cols) {
-                val n = row * cols + col
-                val reveal = ((progress - n.toFloat() / (rows * cols)) / 0.28f).coerceIn(0f, 1f)
-                if (reveal > 0f) {
-                    val offsetX = if (row % 2 == 0) 0f else bw / 2
-                    drawRoundRect(
-                        color = (if ((row + col) % 3 == 0) Teal else Color(0xFFB66A43)).copy(alpha = reveal),
-                        topLeft = Offset(col * (bw + gap) - offsetX, row * (bh + gap) + (1f - reveal) * 16.dp.toPx()),
-                        size = Size(bw, bh), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
-                    )
-                }
-            }
-            drawLine(Navy.copy(alpha = progress), Offset(size.width * .12f, size.height * .30f),
-                Offset(size.width * .50f, size.height * .04f), strokeWidth = 7.dp.toPx())
-            drawLine(Navy.copy(alpha = progress), Offset(size.width * .50f, size.height * .04f),
-                Offset(size.width * .88f, size.height * .30f), strokeWidth = 7.dp.toPx())
-        }
-        Spacer(Modifier.height(26.dp))
-        Text("CHISHTI & SONS", color = Navy, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-        Text("REAL ESTATE MANAGER", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Image(painter = androidx.compose.ui.res.painterResource(R.drawable.house_brand),
+            contentDescription = "Chishti and Sons house logo", modifier = Modifier.size(230.dp))
+        Spacer(Modifier.height(22.dp))
+        Text("Chishti and Sons", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Real Estate and Construction", color = Teal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(24.dp))
         LinearProgressIndicator(progress = { progress }, modifier = Modifier.width(150.dp), color = Teal)
-        Spacer(Modifier.height(10.dp))
-        Text("Building your workspace…", color = Muted, fontSize = 12.sp)
     }
 }
 @Composable
@@ -171,13 +153,35 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
             } else notice = "Could not import this file."
         }
     }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
     MaterialTheme(colorScheme = lightColorScheme(primary = Navy, secondary = Teal,
         background = Color(0xFFF4F6F8), surface = Color.White)) {
+      ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+          ModalDrawerSheet {
+            Text("CHISHTI & SONS", modifier = Modifier.padding(start = 20.dp, top = 24.dp, bottom = 4.dp),
+                color = Teal, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+            Text("Real Estate and Construction", modifier = Modifier.padding(start = 20.dp, bottom = 18.dp),
+                color = Navy, fontWeight = FontWeight.Bold)
+            HorizontalDivider()
+            NavigationDrawerItem(label = { Text("Dashboard") }, selected = selected == "Dashboard",
+                onClick = { selected = "Dashboard"; drawerScope.launch { drawerState.close() } })
+            NavigationDrawerItem(label = { Text("Sync with PC") }, selected = selected == "Device Sync",
+                onClick = { selected = "Device Sync"; drawerScope.launch { drawerState.close() } })
+          }
+        }
+      ) {
         Scaffold(
             topBar = {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Text("Chishti and sons Real Estate and Construction", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    if (selected != "Dashboard") TextButton(onClick = { selected = "Dashboard" }) { Text("← Dashboard") }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    IconButton(onClick = { drawerScope.launch { drawerState.open() } }) {
+                        Text("☰", color = Navy, fontSize = 23.sp)
+                    }
+                    Text("Chishti and Sons Real Estate and Construction", color = Navy,
+                        fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
             },
             floatingActionButton = {
@@ -220,6 +224,7 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
                 }
             }
         }
+      }
     }
     if (showForm && selected in moduleTypes.keys) {
         RecordDialog(selected, editing, onDismiss = { showForm = false }) { json ->
@@ -241,14 +246,9 @@ private fun DashboardScreen(database: AppDatabase, refresh: Int, modifier: Modif
     Column(modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Navy)) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text("OFFLINE WORKSPACE", color = Color(0xFFB9D8D8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text("Your business, on this device.", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Local records: ${database.totalActiveCount()}  •  Pending sync changes: ${database.pendingChangeCount()}",
-                            color = Color(0xFFD5DFE8), fontSize = 12.sp)
-                    }
+                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 4.dp)) {
+                    Text("Chishti and Sons", color = Navy, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Real Estate and Construction", color = Teal, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             item {
