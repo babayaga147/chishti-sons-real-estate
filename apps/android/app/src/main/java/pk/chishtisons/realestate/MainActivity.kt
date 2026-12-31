@@ -51,6 +51,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val database = AppDatabase(applicationContext)
         database.writableDatabase
+        // Restore the bundled legacy records once, only when this installation has no records.
+        runCatching {
+            assets.open("chishti-backup-2026-12-30.json").bufferedReader().use { reader ->
+                database.importLegacyBackup(JSONObject(reader.readText()))
+            }
+        }
         setContent { ChishtiLaunch(database, ::copyPickedFile) }
     }
 
