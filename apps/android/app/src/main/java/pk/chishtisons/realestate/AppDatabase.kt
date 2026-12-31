@@ -598,6 +598,97 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "chishti-sons-mo
           )
     """.trimIndent(), null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
+    // One-time restoration of the December 2026 legacy backup. Existing local records are never replaced.
+    fun importLegacyBackup(backup: JSONObject): Int {
+        val db = writableDatabase
+        val imported = db.rawQuery("SELECT value FROM app_metadata WHERE key='legacy_backup_imported'", null)
+            .use { it.moveToFirst() && it.getString(0) == "yes" }
+        if (imported) return 0
+        val existing = db.rawQuery("SELECT COUNT(*) FROM records", null).use { it.moveToFirst() && it.getInt(0) > 0 }
+        if (existing) return 0
+        val now = Instant.now().toString()
+        fun legacyId(type: String, id: String) = "legacy:$type:$id"
+        fun text(row: JSONObject, key: String) = row.optString(key).takeUnless { it == "null" } ?: ""
+        fun recordData(type: String, row: JSONObject): JSONObject {
+            val out = JSONObject(row.toString())
+            out.put("legacyData", JSONObject(row.toString()))
+            when (type) {
+                "contact" -> {
+                    out.put("role", text(row, "type"))
+                    out.put("address", text(row, "location"))
+                }
+                "property" -> {
+                    out.put("category", text(row, "ptype"))
+                    out.put("area", text(row, "size"))
+                    out.put("areaUnit", "Marla")
+                    out.put("listingType", if (text(row, "status") == "Rented") "For Rent" else "For Sale")
+                    out.put("ownerName", "")
+                    out.put("description", text(row, "notes"))
+                    out.put("owner", if (text(row, "owner").isBlank()) "" else legacyId("contact", text(row, "owner")))
+                    out.put("tenant", if (text(row, "tenant").isBlank()) "" else legacyId("contact", text(row, "tenant")))
+                }
+                "deal" -> {
+                    out.put("title", "${text(row, "kind")} deal — property ${text(row, "property")}")
+                    out.put("dealType", text(row, "kind"))
+                    out.put("property", if (text(row, "property").isBlank()) "" else legacyId("property", text(row, "property")))
+                    out.put("client", if (text(row, "client").isBlank()) "" else legacyId("contact", text(row, "client")))
+                    out.put("amount", text(row, "value"))
+                    out.put("commission", text(row, "amount"))
+                    out.put("status", "Completed")
+                }
+                "ledger_entry" -> {
+                    out.put("entryType", text(row, "dir"))
+                    out.put("title", text(row, "party").ifBlank { text(row, "cat") })
+                    out.put("category", text(row, "cat"))
+                    out.put("paymentDate", text(row, "date"))
+                    out.put("paymentMethod", text(row, "method"))
+                    out.put("reference", text(row, "property"))
+                }
+            }
+            return out
+        }
+        val rows = listOf(
+            Triple("contacts", "contact", "contacts"),
+            Triple("properties", "property", "properties"),
+            Triple("deals", "deal", "deals"),
+            Triple("ledger", "ledger_entry", "ledger")
+        )
+        var count = 0
+        db.beginTransaction()
+        try {
+            rows.forEach { (_, type, key) ->
+                val array = backup.optJSONArray(key) ?: JSONArray()
+                for (index in 0 until array.length()) {
+                    val legacy = array.optJSONObject(index) ?: continue
+                    val oldId = text(legacy, "id")
+                    if (oldId.isBlank()) continue
+                    val id = legacyId(type, oldId)
+                    val data = recordData(type, legacy)
+                    val payload = JSONObject().apply {
+                        put("id", id); put("recordType", type); put("data", data)
+                        put("createdAt", now); put("updatedAt", now); put("deletedAt", JSONObject.NULL)
+                    }
+                    db.insertOrThrow("records", null, ContentValues().apply {
+                        put("id", id); put("record_type", type); put("legacy_id", oldId)
+                        put("data_json", data.toString()); put("revision", 1)
+                        put("created_at", now); put("updated_at", now); putNull("deleted_at")
+                    })
+                    addJournal(db, id, type, "upsert", 1, 0, payload, now)
+                    count++
+                }
+            }
+            val media = backup.optJSONArray("mediaNames") ?: JSONArray()
+            db.insertWithOnConflict("app_metadata", null, ContentValues().apply {
+                put("key", "legacy_media_names"); put("value", media.toString())
+            }, SQLiteDatabase.CONFLICT_REPLACE)
+            db.insertWithOnConflict("app_metadata", null, ContentValues().apply {
+                put("key", "legacy_backup_imported"); put("value", "yes")
+            }, SQLiteDatabase.CONFLICT_REPLACE)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        return count
+    }
+
     private fun addJournal(db: SQLiteDatabase, id: String, type: String, operation: String,
                            revision: Int, baseRevision: Int, payload: JSONObject, now: String) {
         val deviceId = db.rawQuery("SELECT value FROM app_metadata WHERE key='device_id'", null).use { c ->
