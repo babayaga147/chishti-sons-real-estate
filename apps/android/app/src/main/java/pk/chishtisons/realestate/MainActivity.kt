@@ -181,7 +181,7 @@ private fun ChishtiApp(database: AppDatabase, copyFile: (Uri) -> Pair<String, St
       ) {
         Scaffold(
             topBar = {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     IconButton(onClick = { drawerScope.launch { drawerState.open() } }) {
                         Text("☰", color = Navy, fontSize = 23.sp)
